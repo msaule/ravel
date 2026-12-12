@@ -205,6 +205,8 @@ ravel_cancel_chat <- function(job) {
   if (!inherits(job, "ravel_chat_job")) cli::cli_abort("Supply a Ravel chat job.")
   if (job$state == "running") {
     job$process$kill_tree()
+    if (job$process$is_alive()) job$process$kill()
+    job$process$wait(2000)
     job$state <- "cancelled"
     ravel_log_event("chat_cancelled", list(prompt_hash = ravel_hash_text(job$prompt)))
   }
