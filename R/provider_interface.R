@@ -66,9 +66,8 @@ ravel_list_providers <- function() {
 #'
 #' @return A named list.
 #' @export
-ravel_provider_capabilities <- function(
-    provider = c("openai", "copilot", "gemini", "anthropic", "ollama")) {
-  provider <- match.arg(provider)
+ravel_provider_capabilities <- function(provider = "openai") {
+  provider <- match.arg(provider, c("openai", "copilot", "gemini", "anthropic", "ollama"))
   obj <- ravel_get_provider(provider)
   list(
     provider = obj$name,

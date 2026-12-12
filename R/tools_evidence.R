@@ -118,7 +118,7 @@ ravel_stage_plot_export <- function(plot, path, width = 7, height = 5) {
     length(height) == 1L, is.finite(width), is.finite(height),
     width > 0, height > 0, width <= 50, height <= 50
   )
-  path <- ravel_normalize_path(path)
+  path <- ravel_resolve_file_target(path)
   ravel_new_action(
     "export_plot", paste("Export", basename(path)),
     list(

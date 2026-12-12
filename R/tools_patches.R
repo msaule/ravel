@@ -14,7 +14,7 @@ ravel_file_fingerprint <- function(path) {
 #' @return A staged action containing the original and proposed lines and a readable diff.
 #' @export
 ravel_stage_patch <- function(path, edits, select = seq_along(edits)) {
-  path <- ravel_normalize_path(path)
+  path <- ravel_resolve_file_target(path)
   if (!file.exists(path) || dir.exists(path)) cli::cli_abort("Supply an existing text file.")
   old <- readLines(path, warn = FALSE, encoding = "UTF-8")
   if (!is.list(edits) || !length(select) || anyNA(select) ||

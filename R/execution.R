@@ -83,6 +83,13 @@ ravel_apply_action <- function(action,
       }
     ))
   }
+  if (!approve) {
+    reviewed <- ravel_runtime_state()$pending_actions[[action$id]]
+    if (is.null(reviewed) || !identical(reviewed$status, action$status) ||
+          !identical(reviewed$review_hash, ravel_action_review_hash(action))) {
+      cli::cli_abort("Action changed or was already resolved; review and approve it again.")
+    }
+  }
 
   mcp_approved <- is_mcp_approval && (isTRUE(approve) || identical(action$status, "approved"))
   action$status <- "running"
