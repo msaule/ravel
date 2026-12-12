@@ -5,7 +5,7 @@ ravel_git_run <- function(args, root = NULL) {
 
   cmd_args <- args
   if (!is.null(root) && nzchar(root)) {
-    cmd_args <- c("-C", root, cmd_args)
+    cmd_args <- c("-C", shQuote(root), cmd_args)
   }
 
   output <- tryCatch(
@@ -16,7 +16,7 @@ ravel_git_run <- function(args, root = NULL) {
   list(
     ok = identical(attr(output, "status", exact = TRUE) %||% 0L, 0L),
     status = attr(output, "status", exact = TRUE) %||% 0L,
-    output = trimws(output)
+    output = output
   )
 }
 

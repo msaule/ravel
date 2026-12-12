@@ -64,6 +64,24 @@ test_that("CLI replies without structured usage remain usable", {
   expect_null(result$input_tokens)
 })
 
+test_that("Git context handles spaces and preserves unstaged status columns", {
+  skip_if_not(nzchar(Sys.which("git")))
+  root <- tempfile("ravel git context ")
+  dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  run <- function(args) ravel:::ravel_git_run(args, root = root)
+  expect_true(run("init")$ok)
+  path <- file.path(root, "data file.txt")
+  writeLines("before", path)
+  expect_true(run(c("add", "."))$ok)
+  expect_true(run(c("-c", "user.name=Ravel", "-c", "user.email=test@example.invalid",
+                    "commit", "-m", "fixture"))$ok)
+  writeLines("after", path)
+  context <- ravel:::ravel_git_context(root)
+  expect_identical(context$changed_files[[1]]$state, "unstaged")
+  expect_match(context$unstaged_diff_excerpt, "after", fixed = TRUE)
+})
+
 test_that("Copilot prompts are literal process arguments and tokens stay in the child", {
   reset_ravel_test_state()
   previous <- Sys.getenv("GH_TOKEN", unset = NA_character_)
