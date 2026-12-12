@@ -1,0 +1,121 @@
+name: Release validation
+
+on:
+  push:
+    branches: ['codex/release-0.2.0-verify']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  R_KEEP_PKG_SOURCE: yes
+  _R_CHECK_FORCE_SUGGESTS_: true
+
+jobs:
+  check:
+    name: ${{ matrix.os }} / R ${{ matrix.r }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, r: release}
+          - {os: ubuntu-24.04, r: devel}
+          - {os: ubuntu-24.04, r: oldrel-1}
+          - {os: ubuntu-24.04, r: '4.2.3'}
+          - {os: macos-15, r: release}
+          - {os: macos-15, r: oldrel-1}
+          - {os: windows-latest, r: release}
+          - {os: windows-latest, r: devel}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.r }}
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-tinytex@v2
+      - name: Install HTML validator (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y tidy
+      - name: Install HTML validator (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install tidy-html5
+          echo "$(brew --prefix tidy-html5)/bin" >> "$GITHUB_PATH"
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck, any::testthat, any::lintr, any::tinytex
+          needs: check
+      - name: Install PDF manual fonts
+        shell: Rscript {0}
+        run: tinytex::tlmgr_install(c("courier", "helvetic", "times", "inconsolata", "makeindex"))
+      - name: Lint
+        shell: Rscript {0}
+        run: |
+          problems <- lintr::lint_package()
+          print(problems)
+          stopifnot(length(problems) == 0L)
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          args: 'c("--as-cran")'
+          error-on: '"note"'
+          upload-snapshots: true
+
+  intel:
+    name: macos-15-intel / R ${{ matrix.r }}
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        r: [release, oldrel-1]
+    steps:
+      - uses: actions/checkout@v7
+      # Homebrew no longer provides Intel bottles for the setup utilities.
+      # Install the official R distribution before configuring its environment.
+      - name: Install Intel R and HTML Tidy
+        env:
+          R_FLAVOR: ${{ matrix.r }}
+        run: |
+          python3 - <<'PY'
+          import json, os, socket, urllib.request
+          socket.setdefaulttimeout(90)
+          flavor = os.environ['R_FLAVOR'].replace('oldrel-', 'oldrel/')
+          endpoint = 'https://api.r-hub.io/rversions/resolve/' + flavor + '/mac/x86_64'
+          with urllib.request.urlopen(endpoint) as response:
+              distribution = json.load(response)
+          urllib.request.urlretrieve(distribution['url'], os.environ['RUNNER_TEMP'] + '/R.pkg')
+          PY
+          sudo installer -pkg "$RUNNER_TEMP/R.pkg" -target /
+          curl -fL --retry 3 --max-time 180 'https://github.com/htacg/tidy-html5/releases/download/5.8.0/tidy-5.8.0-macos-x86_64%2Barm64.pkg' -o "$RUNNER_TEMP/tidy.pkg"
+          sudo installer -pkg "$RUNNER_TEMP/tidy.pkg" -target /
+          echo '/usr/local/bin' >> "$GITHUB_PATH"
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.r }}
+          install-r: false
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-tinytex@v2
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck, any::testthat, any::lintr, any::tinytex
+          needs: check
+      - name: Install PDF manual fonts
+        shell: Rscript {0}
+        run: tinytex::tlmgr_install(c("courier", "helvetic", "times", "inconsolata", "makeindex"))
+      - name: Lint
+        shell: Rscript {0}
+        run: |
+          problems <- lintr::lint_package()
+          print(problems)
+          stopifnot(length(problems) == 0L)
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          args: 'c("--as-cran")'
+          error-on: '"note"'
+          upload-snapshots: true

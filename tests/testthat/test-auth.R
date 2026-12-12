@@ -7,6 +7,15 @@ test_that("session-scoped secrets affect auth status", {
   expect_equal(status$mode, "api_key")
 })
 
+test_that("keyring access is disabled by default in non-interactive checks", {
+  old_enabled <- getOption("ravel.keyring_enabled", default = NULL)
+  on.exit(options(ravel.keyring_enabled = old_enabled), add = TRUE)
+  options(ravel.keyring_enabled = FALSE)
+
+  expect_false(ravel:::ravel_keyring_enabled())
+  expect_false(ravel:::ravel_keyring_available())
+})
+
 test_that("OpenAI auth mode selection honors settings and availability", {
   settings <- list(provider_auth_modes = list(openai = "auto"))
   expect_equal(ravel:::ravel_openai_auth_mode(settings, TRUE, FALSE), "api_key")

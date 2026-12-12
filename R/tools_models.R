@@ -85,7 +85,8 @@ ravel_interpret_model <- function(model) {
     lines <- c(lines, sprintf("Formula: %s.", summary$formula))
   }
 
-  if (inherits(model, "lm") && !is.na(summary$fit$r_squared)) {
+  if (!inherits(model, "glm") && inherits(model, "lm") &&
+        length(summary$fit$r_squared) && !is.na(summary$fit$r_squared)) {
     lines <- c(
       lines,
       sprintf(
@@ -108,15 +109,13 @@ ravel_interpret_model <- function(model) {
   }
 
   if (nrow(coeffs)) {
-    ranked <- coeffs[order(abs(coeffs$estimate), decreasing = TRUE), , drop = FALSE]
-    ranked <- utils::head(ranked, 3L)
+    ranked <- utils::head(coeffs, 3L)
     for (i in seq_len(nrow(ranked))) {
       direction <- if (isTRUE(ranked$estimate[i] >= 0)) "positive" else "negative"
-      sig <- if (!is.na(ranked$p_value[i]) && ranked$p_value[i] < 0.05) {
-        "with statistical evidence at the 0.05 level"
-      } else {
-        "with limited statistical evidence at the 0.05 level"
-      }
+      sig <- sprintf(
+        "(standard error = %.3f; p = %.3g)",
+        ranked$std_error[i], ranked$p_value[i]
+      )
       lines <- c(
         lines,
         sprintf(
@@ -141,6 +140,11 @@ ravel_interpret_model <- function(model) {
     )
   }
 
+  lines <- c(lines, paste(
+    "Coefficients are on the model's link scale where applicable; magnitudes",
+    "depend on predictor units and do not rank importance. Associations alone",
+    "do not establish causation. Check uncertainty and model assumptions."
+  ))
   paste(lines, collapse = "\n")
 }
 
@@ -151,6 +155,14 @@ ravel_interpret_model <- function(model) {
 #' @return A character vector of suggested checks.
 #' @export
 ravel_suggest_diagnostics <- function(model) {
+  if (inherits(model, "glm")) {
+    return(c(
+      "Inspect deviance or Pearson residuals for systematic patterns.",
+      "Check influential observations and leverage diagnostics.",
+      "Review calibration and separation issues for binomial models.",
+      "Consider overdispersion checks for count models."
+    ))
+  }
   if (inherits(model, "lm")) {
     return(c(
       "Inspect residuals versus fitted values for non-linearity and heteroskedasticity.",

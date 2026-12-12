@@ -8,7 +8,8 @@ ravel_draft_quarto_section(
   section = c("results", "methods", "diagnostics"),
   model = NULL,
   context = NULL,
-  include_chunk = TRUE
+  include_chunk = TRUE,
+  references = list()
 )
 }
 \arguments{
@@ -19,6 +20,8 @@ ravel_draft_quarto_section(
 \item{context}{Optional collected context.}
 
 \item{include_chunk}{Whether to include a placeholder code chunk.}
+
+\item{references}{Explicit result references created by ravel_result_reference.}
 }
 \value{
 A character string containing Quarto markdown.

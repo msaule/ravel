@@ -5,7 +5,7 @@
 \title{Open an official provider documentation or key-management page}
 \usage{
 ravel_open_provider_page(
-  provider = c("openai", "copilot", "gemini", "anthropic"),
+  provider = c("openai", "copilot", "gemini", "anthropic", "ollama"),
   page = c("docs", "api_keys")
 )
 }

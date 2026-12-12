@@ -5,7 +5,7 @@ ravel_git_run <- function(args, root = NULL) {
 
   cmd_args <- args
   if (!is.null(root) && nzchar(root)) {
-    cmd_args <- c("-C", root, cmd_args)
+    cmd_args <- c("-C", shQuote(root), cmd_args)
   }
 
   output <- tryCatch(
@@ -16,7 +16,7 @@ ravel_git_run <- function(args, root = NULL) {
   list(
     ok = identical(attr(output, "status", exact = TRUE) %||% 0L, 0L),
     status = attr(output, "status", exact = TRUE) %||% 0L,
-    output = trimws(output)
+    output = output
   )
 }
 
@@ -90,7 +90,26 @@ ravel_git_diff_excerpt <- function(repo_root,
 
   relative_path <- ravel_relative_path(path %||% "", repo_root)
   if (!is.null(relative_path)) {
-    args <- c(args, "--", relative_path)
+    if (ravel_path_ignored(path, repo_root)) {
+      return(NULL)
+    }
+    args <- c(args, "--", shQuote(relative_path))
+  } else {
+    changed <- ravel_git_run(c("diff", if (isTRUE(staged)) "--cached", "--name-only"),
+      root = repo_root
+    )
+    if (!isTRUE(changed$ok)) {
+      return(NULL)
+    }
+    allowed <- changed$output[!vapply(file.path(repo_root, changed$output),
+                                ravel_path_ignored, logical(1),
+                                root = repo_root
+                              )]
+    allowed <- utils::head(allowed[nzchar(allowed)], 20L)
+    if (!length(allowed)) {
+      return(NULL)
+    }
+    args <- c(args, "--", vapply(allowed, shQuote, character(1)))
   }
 
   result <- ravel_git_run(args, root = repo_root)

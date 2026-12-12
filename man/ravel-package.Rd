@@ -12,13 +12,18 @@ Ravel is an RStudio-native coding and analytics copilot for R users.
 Useful links:
 \itemize{
   \item \url{https://github.com/msaule/ravel}
-  \item \url{https://msaule.github.io/ravel/}
+  \item \url{https://msaule.dev/ravel/}
   \item Report bugs at \url{https://github.com/msaule/ravel/issues}
 }
 
 }
 \author{
 \strong{Maintainer}: Markuss Saule \email{markusstomas@gmail.com} [copyright holder]
+
+Authors:
+\itemize{
+  \item Markuss Saule \email{markusstomas@gmail.com} [copyright holder]
+}
 
 }
 \keyword{internal}

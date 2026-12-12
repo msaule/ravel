@@ -4,7 +4,9 @@
 \alias{ravel_auth_status}
 \title{Report provider auth status}
 \usage{
-ravel_auth_status(provider = c("openai", "copilot", "gemini", "anthropic"))
+ravel_auth_status(
+  provider = c("openai", "copilot", "gemini", "anthropic", "ollama")
+)
 }
 \arguments{
 \item{provider}{Provider name.}

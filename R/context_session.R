@@ -173,6 +173,6 @@ ravel_collect_context <- function(include_selection = TRUE,
     context$activity <- ravel_recent_activity_context()
   }
 
-  context
+  ravel_prepare_context(context)
 }
 # nolint end

@@ -39,7 +39,7 @@ Files:
 
 Responsibilities:
 
-- normalize provider discovery
+- normalize provider adapter metadata (not live provider capability discovery)
 - build message payloads from chat + context
 - normalize optional MCP tool declarations for provider payloads
 - store chat history and action records
@@ -98,6 +98,34 @@ Responsibilities:
 
 ## Provider contract
 
+### Analysis workflow additions in 0.2.0
+
+`tools_data.R`, `tools_diagnostics.R`, `tools_evidence.R`, and
+`tools_reproducibility.R` provide explicit analysis helpers. Heavy integrations
+remain optional. Generated validation and pipeline-inspection code is staged;
+read-only summaries do not source project scripts or collect lazy-table rows.
+
+`chat_async.R` runs provider requests in a child R process and polls without
+blocking Shiny. Streaming adapters emit text events; cancellation terminates the
+worker tree. Generated code remains staged in the parent session.
+`providers_ollama.R` accepts loopback endpoints and rejects remote model routes.
+`provider_usage.R` records reported tokens and estimates from user-supplied rates.
+
+`context_privacy.R` applies schema-only defaults, exclusions, ignore patterns,
+and best-effort credential masking at the outgoing context boundary.
+`tools_knowledge.R` holds explicit project decisions in session memory and
+retrieves bounded local passages with file/line references. File discovery
+prunes build/dependency directories before recursion rather than scanning them
+and filtering afterward.
+
+`tools_patches.R` applies selected line edits with file fingerprints and records
+original bytes for approved, session-scoped file undo. Result references use
+successful execution records and explicitly fingerprinted inputs; they do not
+claim to validate arbitrary report prose or reverse arbitrary code side effects.
+
+The addin keeps connection, context, analysis, memory, undo, and usage controls
+in ordinary disclosure sections, with a shared code preview and approval flow.
+
 Each provider adapter returns a normalized provider object with:
 
 - `name`
@@ -116,7 +144,7 @@ This keeps the UI and orchestration layers provider-agnostic.
 Ravel supports four auth categories:
 
 - API key
-- OAuth or bearer token
+- externally managed OAuth access token
 - CLI login state
 - unsupported or unavailable
 
@@ -125,7 +153,7 @@ Provider honesty matters more than symmetry:
 - OpenAI API: API key
 - OpenAI Codex CLI: official sign-in or API key, but through the CLI boundary
 - GitHub Copilot: CLI login state through GitHub CLI / Copilot CLI, not private endpoints
-- Gemini: API key and bearer token slot
+- Gemini: API key or externally managed OAuth access token plus Google Cloud user project; Ravel does not initiate or refresh Google OAuth
 - Anthropic: API key only
 
 ## Context contract
@@ -156,6 +184,7 @@ Action types:
 - `write_file`
 - `append_file`
 - `draft_quarto`
+- `mcp_approval`
 
 Actions move through:
 
@@ -177,12 +206,17 @@ approval, unless the caller explicitly allows the outside-project target.
 
 MCP support is optional and provider-capability driven:
 
-- OpenAI API-key mode can attach remote MCP tool declarations through the
-  Responses API when the user configures `openai_mcp_tools`.
-- R-native MCP support is planned through the optional `mcptools` package when
-  available, but it is not required at package load or check time.
-- MCP tool calls should preserve Ravel's safety defaults: approvals visible to
-  the user, compact context, and no silent file writes or code execution.
+- OpenAI API-key mode can attach user-configured HTTPS remote MCP declarations
+  through the Responses API.
+- When OpenAI returns an `mcp_approval_request`, Ravel stages the server label,
+  tool name, and arguments for review. Approve and reject actions send the
+  corresponding `mcp_approval_response` using the prior response ID; the
+  request and resolution are structured-log events.
+- A single provider response may request several MCP calls. Ravel stages them
+  as one review batch so the continuation preserves the complete response
+  state; the decision applies to every displayed request in that batch.
+- R-native MCP support through `mcptools` is planned and is not an implemented
+  package dependency or feature.
 
 ## Logging
 
@@ -205,7 +239,7 @@ Logs include:
 - Public RStudio APIs do not expose every aspect of the console or plot state, so native console capture is partial.
 - GitHub Copilot integration is limited to official CLI surfaces.
 - ChatGPT subscription access is not treated as a general-purpose API.
-- Gemini OAuth support varies by runtime and deployment context; the abstraction is present even where API-key mode is the simpler path.
+- Gemini OAuth tokens are externally managed. Ravel requires a Google Cloud user project with a stored bearer token and does not claim a first-party OAuth or refresh flow.
 
 ## MVP definition
 

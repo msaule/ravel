@@ -1,5 +1,5 @@
 ravel_openai_models <- function() {
-  c("gpt-5.5", "gpt-5.4", "gpt-5.3-codex", "gpt-4.1")
+  c("gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-4.1")
 }
 
 ravel_openai_extract_text <- function(content) {
@@ -48,21 +48,66 @@ ravel_openai_responses_input <- function(messages) {
   paste(lines, collapse = "\n\n")
 }
 
+ravel_openai_responses_request <- function(api_key, body) {
+  httr2::request("https://api.openai.com/v1/responses") |>
+    httr2::req_headers(
+      Authorization = paste("Bearer", api_key),
+      `Content-Type` = "application/json"
+    ) |>
+    httr2::req_body_json(body)
+}
+
+ravel_openai_response <- function(parsed, model, tools) {
+  actions <- ravel_mcp_approval_actions(
+    parsed,
+    model = parsed$model %||% model,
+    tools = tools
+  )
+  text <- ravel_openai_resp_text(parsed)
+  approval_message <- ravel_mcp_approval_message(actions)
+  content <- paste(c(text, approval_message)[nzchar(c(text, approval_message))], collapse = "\n\n")
+
+  list(
+    model = parsed$model %||% model,
+    content = content,
+    actions = actions,
+    raw = parsed
+  )
+}
+
 ravel_openai_chat_comps <- function(api_key, messages, context, model) {
   payload_messages <- ravel_normalize_messages(messages, context)
+  if (length(context$images)) {
+    last <- length(payload_messages)
+    payload_messages[[last]]$content <- c(
+      list(list(type = "text", text = payload_messages[[last]]$content)),
+      lapply(context$images, function(image) {
+        list(type = "image_url", image_url = list(
+          url = paste0("data:", image$mime, ";base64,", ravel_image_data(image))
+        ))
+      })
+    )
+  }
+  streaming <- is.function(getOption("ravel.on_chunk"))
+  body <- list(
+    model = model, messages = payload_messages,
+    max_completion_tokens = ravel_get_setting("max_output_tokens", 1500L),
+    stream = streaming
+  )
+  if (streaming) body$stream_options <- list(include_usage = TRUE)
 
   req <- httr2::request("https://api.openai.com/v1/chat/completions") |>
     httr2::req_headers(
       Authorization = paste("Bearer", api_key),
       `Content-Type` = "application/json"
     ) |>
-    httr2::req_body_json(list(
-      model = model,
-      messages = payload_messages
-    ))
+    httr2::req_body_json(body)
 
-  resp <- ravel_perform_request(req, "OpenAI")
-  body <- httr2::resp_body_json(resp, simplifyVector = FALSE)
+  body <- if (streaming) {
+    ravel_stream_request(req, "openai_chat")
+  } else {
+    httr2::resp_body_json(ravel_perform_request(req, "OpenAI"), simplifyVector = FALSE)
+  }
 
   content <- body$choices[[1]]$message$content %||% ""
 
@@ -84,31 +129,105 @@ ravel_openai_api_responses <- function(api_key, messages, context, model, settin
   body <- list(
     model = model,
     instructions = system_prompt,
-    input = ravel_openai_responses_input(input_messages)
+    input = ravel_openai_responses_input(input_messages),
+    max_output_tokens = settings$max_output_tokens %||% 1500L
   )
+  if (length(context$images)) {
+    body$input <- list(list(role = "user", content = c(
+      list(list(type = "input_text", text = ravel_openai_responses_input(input_messages))),
+      lapply(context$images, function(image) {
+        list(
+          type = "input_image", image_url =
+            paste0("data:", image$mime, ";base64,", ravel_image_data(image))
+        )
+      })
+    )))
+  }
+  streaming <- is.function(getOption("ravel.on_chunk"))
+  body$stream <- streaming
 
   tools <- ravel_mcp_tools(settings$openai_mcp_tools %||% list())
   if (length(tools)) {
     body$tools <- tools
   }
 
-  req <- httr2::request("https://api.openai.com/v1/responses") |>
-    httr2::req_headers(
-      Authorization = paste("Bearer", api_key),
-      `Content-Type` = "application/json"
-    ) |>
-    httr2::req_body_json(body)
+  req <- ravel_openai_responses_request(api_key, body)
 
-  resp <- ravel_perform_request(req, "OpenAI")
-  parsed <- httr2::resp_body_json(resp, simplifyVector = FALSE)
+  parsed <- if (streaming) {
+    ravel_stream_request(req, "openai_responses")
+  } else {
+    httr2::resp_body_json(ravel_perform_request(req, "OpenAI"), simplifyVector = FALSE)
+  }
+  response <- ravel_openai_response(parsed, model, tools)
 
   list(
     provider = "openai",
     auth_mode = "api_key",
     api_mode = "responses",
-    model = parsed$model %||% model,
-    content = ravel_openai_resp_text(parsed),
-    raw = parsed
+    model = response$model,
+    content = response$content,
+    actions = response$actions,
+    raw = response$raw
+  )
+}
+
+ravel_openai_mcp_approval_body <- function(action, approve) {
+  if (!inherits(action, "ravel_action") || !identical(action$type, "mcp_approval")) {
+    cli::cli_abort("`action` must be an MCP approval action.")
+  }
+
+  approval_requests <- action$payload$approval_requests %||% list()
+  if (!length(approval_requests)) {
+    cli::cli_abort("The MCP approval action has no approval requests to continue.")
+  }
+
+  tools <- ravel_mcp_tools(action$payload$tools %||% list())
+  list(
+    model = action$model,
+    tools = tools,
+    previous_response_id = action$payload$response_id,
+    input = lapply(approval_requests, function(request) {
+      list(
+        type = "mcp_approval_response",
+        approve = isTRUE(approve),
+        approval_request_id = request$approval_request_id
+      )
+    })
+  )
+}
+
+ravel_openai_mcp_continue <- function(action, approve) {
+  api_key <- ravel_get_secret("openai", "api_key")
+  if (is.null(api_key)) {
+    cli::cli_abort("OpenAI API key not configured for the MCP approval response.")
+  }
+
+  body <- ravel_openai_mcp_approval_body(action, approve)
+  approval_requests <- action$payload$approval_requests
+  tools <- body$tools
+
+  req <- ravel_openai_responses_request(api_key, body)
+  resp <- ravel_perform_request(req, "OpenAI")
+  parsed <- httr2::resp_body_json(resp, simplifyVector = FALSE)
+  response <- ravel_openai_response(parsed, action$model, tools)
+
+  list(
+    success = TRUE,
+    provider_response = list(
+      provider = "openai",
+      auth_mode = "api_key",
+      api_mode = "responses",
+      model = response$model,
+      content = response$content,
+      actions = response$actions,
+      raw = response$raw
+    ),
+    mcp = list(
+      approved = isTRUE(approve),
+      response_id = action$payload$response_id,
+      approval_request_ids = vapply(approval_requests, `[[`, character(1), "approval_request_id"),
+      next_response_id = parsed$id %||% NULL
+    )
   )
 }
 
@@ -155,8 +274,12 @@ ravel_openai_codex_cli_chat <- function(messages, context, model) {
     args <- c(args, "--model", model)
   }
 
-  output <- system2(binary, args, stdout = TRUE, stderr = TRUE, stdin = prompt_file)
-  status_code <- attr(output, "status", exact = TRUE) %||% 0L
+  result <- processx::run(binary, args, stdin = prompt_file, error_on_status = FALSE,
+    timeout = ravel_get_setting("request_timeout", 120), windows_hide_window = TRUE,
+    encoding = "UTF-8", cleanup_tree = TRUE
+  )
+  output <- c(result$stdout, result$stderr)
+  status_code <- result$status
   if (!identical(status_code, 0L)) {
     cli::cli_abort(ravel_trim_text(output, 1000L))
   }
@@ -210,6 +333,7 @@ ravel_openai_chat <- function(messages, context, model, settings) {
   }
 
   if (identical(settings$provider_auth_modes$openai %||% "auto", "auto") &&
+        is.null(settings$max_request_cost) && !length(context$images) &&
         has_codex &&
         grepl("429", conditionMessage(result), fixed = TRUE)) {
     cli::cli_warn(c(
@@ -228,7 +352,7 @@ ravel_provider_openai <- function() {
     name = "openai",
     label = "OpenAI",
     auth_modes = c("api_key", "codex_cli"),
-    default_model = ravel_read_settings()$default_models$openai %||% "gpt-5.5",
+    default_model = ravel_read_settings()$default_models$openai %||% "gpt-5.6-sol",
     models = ravel_openai_models(),
     capabilities = list(
       code_generation = TRUE,

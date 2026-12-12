@@ -5,7 +5,7 @@
 \title{Start a provider login flow}
 \usage{
 ravel_login(
-  provider = c("openai", "copilot", "gemini", "anthropic"),
+  provider = c("openai", "copilot", "gemini", "anthropic", "ollama"),
   mode = NULL
 )
 }

@@ -3,7 +3,7 @@ test_that("provider registry exposes expected adapters", {
 
   expect_setequal(
     providers$provider,
-    c("openai", "copilot", "gemini", "anthropic")
+    c("openai", "copilot", "gemini", "anthropic", "ollama")
   )
 
   caps <- ravel_provider_capabilities("openai")

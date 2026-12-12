@@ -1,6 +1,6 @@
 Package: ravel
 Title: AI Copilot for R Analysis Workflows in 'RStudio'
-Version: 0.1.2
+Version: 0.2.0
 Authors@R: 
     person("Markuss", "Saule", , "markusstomas@gmail.com", role = c("aut", "cre", "cph"))
 Description: An AI copilot for R users in 'RStudio' and Posit workflows with
@@ -11,20 +11,21 @@ Description: An AI copilot for R users in 'RStudio' and Posit workflows with
     APIs or CLIs for 'OpenAI', 'GitHub Copilot', 'Gemini', and 'Anthropic'.
 License: MIT + file LICENSE
 URL: https://github.com/msaule/ravel,
-    https://msaule.github.io/ravel/
+    https://msaule.dev/ravel/
 BugReports: https://github.com/msaule/ravel/issues
 Language: en-US
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.3
 Depends:
     R (>= 4.2.0)
 Imports:
+    callr,
     cli,
     digest,
     httr2,
     jsonlite,
     miniUI,
+    processx,
     rstudioapi,
     shiny,
     stats,
@@ -32,14 +33,21 @@ Imports:
     tools,
     utils
 Suggests:
+    commonmark,
+    dbplyr,
+    ggplot2,
     keyring,
     knitr,
     lintr,
+    marginaleffects,
     pkgdown,
+    performance,
     rcmdcheck,
     rmarkdown,
+    targets,
     testthat (>= 3.0.0)
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Config/Needs/website: pkgdown
 Config/Needs/release: devtools, rcmdcheck, roxygen2
+Config/roxygen2/version: 8.0.0

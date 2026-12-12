@@ -4,9 +4,7 @@
 \alias{ravel_provider_capabilities}
 \title{Report provider capabilities}
 \usage{
-ravel_provider_capabilities(
-  provider = c("openai", "copilot", "gemini", "anthropic")
-)
+ravel_provider_capabilities(provider = "openai")
 }
 \arguments{
 \item{provider}{Provider name.}

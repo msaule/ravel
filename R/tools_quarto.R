@@ -14,20 +14,30 @@ ravel_quarto_code_chunk <- function(code, label = NULL) {
 #' @param model Optional fitted model object.
 #' @param context Optional collected context.
 #' @param include_chunk Whether to include a placeholder code chunk.
+#' @param references Explicit result references created by ravel_result_reference.
 #'
 #' @return A character string containing Quarto markdown.
 #' @export
 ravel_draft_quarto_section <- function(section = c("results", "methods", "diagnostics"),
                                        model = NULL,
                                        context = NULL,
-                                       include_chunk = TRUE) {
+                                       include_chunk = TRUE,
+                                       references = list()) {
   section <- match.arg(section)
   title <- tools::toTitleCase(section)
   lines <- c(sprintf("## %s", title), "")
+  if (length(references)) {
+    for (ref in references) {
+      if (is.null(ref$action_id) || is.null(ref$code)) {
+        cli::cli_abort("Supply recorded result references.")
+      }
+      if (!is.null(ref$inline)) lines <- c(lines, paste0(ref$label, ": ", ref$inline), "")
+      lines <- c(lines, paste0("<!-- Ravel evidence: ", ref$action_id, " -->"), "")
+    }
+  }
 
   if (include_chunk) {
-    chunk_code <- switch(
-      section,
+    chunk_code <- switch(section,
       results = "# Fit or summarize the final model here",
       methods = "# Document preprocessing or modeling steps here",
       diagnostics = "# Produce diagnostic plots or checks here"

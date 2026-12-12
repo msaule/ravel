@@ -1,10 +1,10 @@
 ravel_anthropic_models <- function() {
   c(
-    "claude-sonnet-4-6",
-    "claude-opus-4-8",
+    "claude-sonnet-5",
+    "claude-opus-5",
+    "claude-fable-5",
     "claude-haiku-4-5-20251001",
-    "claude-sonnet-4-20250514",
-    "claude-opus-4-1-20250805"
+    "claude-opus-4-8"
   )
 }
 
@@ -20,6 +20,16 @@ ravel_anthropic_chat <- function(messages, context, model, settings) {
   normalized <- ravel_normalize_messages(messages, context)
   system_prompt <- normalized[[1]]$content
   content_messages <- normalized[-1]
+  if (length(context$images)) {
+    last <- length(content_messages)
+    content_messages[[last]]$images <- lapply(context$images, function(image) {
+      list(type = "image", source = list(
+        type = "base64", media_type = image$mime,
+        data = ravel_image_data(image)
+      ))
+    })
+  }
+  streaming <- is.function(getOption("ravel.on_chunk"))
 
   req <- httr2::request("https://api.anthropic.com/v1/messages") |>
     httr2::req_headers(
@@ -29,18 +39,22 @@ ravel_anthropic_chat <- function(messages, context, model, settings) {
     ) |>
     httr2::req_body_json(list(
       model = model,
-      max_tokens = 1500,
+      max_tokens = settings$max_output_tokens %||% 1500L,
+      stream = streaming,
       system = system_prompt,
       messages = lapply(content_messages, function(msg) {
         list(
           role = msg$role,
-          content = list(list(type = "text", text = msg$content))
+          content = c(list(list(type = "text", text = msg$content)), msg$images %||% list())
         )
       })
     ))
 
-  resp <- ravel_perform_request(req, "Anthropic")
-  parsed <- httr2::resp_body_json(resp, simplifyVector = FALSE)
+  parsed <- if (streaming) {
+    ravel_stream_request(req, "anthropic")
+  } else {
+    httr2::resp_body_json(ravel_perform_request(req, "Anthropic"), simplifyVector = FALSE)
+  }
   content <- parsed$content %||% list()
   text <- paste(vapply(content, function(part) part$text %||% "", character(1)), collapse = "\n")
 
@@ -57,7 +71,7 @@ ravel_provider_anthropic <- function() {
     name = "anthropic",
     label = "Anthropic",
     auth_modes = c("api_key"),
-    default_model = ravel_read_settings()$default_models$anthropic %||% "claude-sonnet-4-6",
+    default_model = ravel_read_settings()$default_models$anthropic %||% "claude-sonnet-5",
     models = ravel_anthropic_models(),
     capabilities = list(
       code_generation = TRUE,

@@ -5,7 +5,7 @@
 \title{Verify a provider with a tiny live prompt}
 \usage{
 ravel_verify_provider(
-  provider = c("openai", "copilot", "gemini", "anthropic"),
+  provider = c("openai", "copilot", "gemini", "anthropic", "ollama"),
   model = NULL
 )
 }

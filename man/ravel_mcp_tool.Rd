@@ -8,7 +8,8 @@ ravel_mcp_tool(
   server_label,
   server_url,
   allowed_tools = NULL,
-  require_approval = c("always", "never")
+  require_approval = c("always", "never"),
+  server_description = NULL
 )
 }
 \arguments{
@@ -19,8 +20,12 @@ ravel_mcp_tool(
 \item{allowed_tools}{Optional character vector limiting exposed MCP tools.}
 
 \item{require_approval}{Approval policy sent to providers that support it.
-Ravel defaults to \code{"always"} so remote MCP calls stay approval-gated unless
-the user explicitly chooses a looser provider-side policy.}
+Ravel defaults to \code{"always"} so every remote call is shown for review
+before data is shared with the MCP server. \code{"never"} is an explicit opt-out
+intended only for a server and data flow the user has already reviewed.}
+
+\item{server_description}{Optional human-readable description shown to the
+model when it selects tools from this server.}
 }
 \value{
 A provider-ready MCP tool definition.
