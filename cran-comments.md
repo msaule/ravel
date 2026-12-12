@@ -2,7 +2,7 @@
 
 - Windows 11 x64, R 4.6.1: full `R CMD check --as-cran` on the submission tarball.
 - Ubuntu 24.04 x64: R 4.2.3, R 4.5.3, R 4.6.2, and R-devel.
-- macOS 15 Apple silicon: R 4.5.3 and R 4.6.2.
+- macOS 15 Apple silicon and Intel: R 4.5.3 and R 4.6.2.
 - Windows Server 2022 x64: R 4.6.2 and R-devel (2026-12-10 r91053).
 - Official macOS builder, macOS 26.6 Apple M1, R 4.6.1: submission tarball.
 
