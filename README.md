@@ -55,6 +55,15 @@ Ravel is not just chat inside an IDE. It is designed to behave like an analysis 
 
 ## Install
 
+The **0.2.0 update** adds data health and join checks, computed model diagnostics,
+fresh-session examples, reviewed patches with undo, and cancellable background
+chat. Context starts with schema-only summaries, with explicit column and object
+exclusions. See the [analysis guide](https://msaule.dev/ravel/articles/ravel-analysis.html)
+for examples, optional integrations, and supported classes.
+
+The GitHub source includes 0.2.0. The CRAN badge above reports the version
+currently available through `install.packages()`.
+
 **Stable release from CRAN**
 ```r
 install.packages("ravel")

@@ -3,7 +3,7 @@ template:
   bslib:
     bootswatch: litera
 
-url: https://msaule.github.io/ravel
+url: https://msaule.dev/ravel/
 
 home:
   title: Ravel
@@ -46,6 +46,16 @@ reference:
       - ravel_list_project_files
       - ravel_list_providers
       - ravel_provider_capabilities
+      - ravel_start_chat
+      - ravel_poll_chat
+      - ravel_cancel_chat
+      - ravel_usage_summary
+      - ravel_discover_local_model
+      - ravel_context_preview
+      - ravel_set_context_policy
+      - ravel_remember
+      - ravel_project_memory
+      - ravel_search_docs
       - ravel_mcp_tool
       - ravel_mcp_tools
       - ravel_read_history
@@ -66,6 +76,8 @@ reference:
       - ravel_run_code
       - ravel_apply_action
       - ravel_stage_file_write
+      - ravel_stage_patch
+      - ravel_stage_undo
       - ravel_approve_action
       - ravel_reject_action
       - ravel_summarize_object
@@ -73,6 +85,29 @@ reference:
       - ravel_interpret_model
       - ravel_suggest_diagnostics
       - ravel_draft_quarto_section
+  - title: Data quality and model diagnostics
+    contents:
+      - ravel_data_health
+      - ravel_compare_data
+      - ravel_join_audit
+      - ravel_validation_code
+      - ravel_diagnose_model
+      - ravel_model_effects
+  - title: Reproducibility and execution evidence
+    contents:
+      - ravel_reproducibility_check
+      - ravel_stage_reprex
+      - ravel_targets_context
+      - ravel_stage_targets_inspection
+      - ravel_stage_profile
+      - ravel_result_reference
+      - ravel_report_check
+  - title: Plots and database queries
+    contents:
+      - ravel_summarize_plot
+      - ravel_stage_plot_export
+      - ravel_image_attachment
+      - ravel_table_context
   - title: Developer internals
     contents:
       - ravel_new_action
