@@ -25,6 +25,7 @@ Imports:
     httr2,
     jsonlite,
     miniUI,
+    processx,
     rstudioapi,
     shiny,
     stats,

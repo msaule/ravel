@@ -26,6 +26,7 @@ ravel_prepare_chat_context <- function(prompt, context) {
 
 ravel_usage <- function(response) {
   raw <- response$raw %||% list()
+  if (!is.list(raw)) raw <- list()
   usage <- response$usage %||% raw$usage %||% raw$usageMetadata %||% list()
   input <- usage$input_tokens %||% usage$prompt_tokens %||% usage$promptTokenCount %||%
     usage$total_input_tokens

@@ -39,6 +39,17 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-tinytex@v2
+      - name: Install HTML validator (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y tidy
+      - name: Install HTML validator (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install tidy-html5
+          echo "$(brew --prefix tidy-html5)/bin" >> "$GITHUB_PATH"
+      - name: Install PDF manual fonts
+        shell: Rscript {0}
+        run: tinytex::tlmgr_install(c("courier", "helvetic", "times", "inconsolata", "makeindex"))
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: any::rcmdcheck, any::testthat, any::lintr

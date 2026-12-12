@@ -113,7 +113,9 @@ ravel_collect_objects <- function(envir = NULL, max_objects = 10L) {
     }
     obj <- get(name, envir = envir, inherits = FALSE)
     if (is.data.frame(obj) && length(policy$excluded_columns)) {
-      obj <- obj[setdiff(names(obj), policy$excluded_columns)]
+      obj <- as.data.frame(obj, optional = TRUE)[,
+        setdiff(names(obj), policy$excluded_columns), drop = FALSE
+      ]
     }
     ravel_summarize_object(obj, name = name)
   })

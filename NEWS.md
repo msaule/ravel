@@ -17,6 +17,9 @@
 - Added background chat with cancellation, streaming on implemented API transports,
   safe Markdown rendering, and an analysis-tool preview menu in the chat addin.
 - Fixed GLM diagnostic dispatch and stopped action IDs from consuming R random numbers.
+- Bound approvals to reviewed action contents and required fresh approval before replay.
+- Rejected interrupted streams and preserved UTF-8 text across stream chunks.
+- Passed CLI prompts as literal process arguments and kept tokens out of command lines.
 - Kept analysis integrations optional and provider tests independent of live services.
 
 # ravel 0.1.4

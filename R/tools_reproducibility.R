@@ -51,6 +51,7 @@ ravel_reproducibility_check <- function(root = NULL, files = NULL) {
 
 ravel_synthetic_frame <- function(x) {
   ravel_check_frame(x)
+  x <- as.data.frame(x, optional = TRUE)
   for (name in names(x)) {
     col <- x[[name]]
     missing <- is.na(col)

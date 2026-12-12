@@ -274,8 +274,12 @@ ravel_openai_codex_cli_chat <- function(messages, context, model) {
     args <- c(args, "--model", model)
   }
 
-  output <- system2(binary, args, stdout = TRUE, stderr = TRUE, stdin = prompt_file)
-  status_code <- attr(output, "status", exact = TRUE) %||% 0L
+  result <- processx::run(binary, args, stdin = prompt_file, error_on_status = FALSE,
+    timeout = ravel_get_setting("request_timeout", 120), windows_hide_window = TRUE,
+    encoding = "UTF-8", cleanup_tree = TRUE
+  )
+  output <- c(result$stdout, result$stderr)
+  status_code <- result$status
   if (!identical(status_code, 0L)) {
     cli::cli_abort(ravel_trim_text(output, 1000L))
   }

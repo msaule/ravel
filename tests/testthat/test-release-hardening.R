@@ -36,6 +36,7 @@ test_that("stream text can split inside a UTF-8 character", {
 })
 
 test_that("new files resolve parent symlinks before enforcing the project boundary", {
+  skip_on_os("windows") # R creates junctions whose unlink behavior varies by Windows build.
   root <- tempfile("ravel-symlink-root-")
   outside <- tempfile("ravel-symlink-outside-")
   dir.create(root)
@@ -55,4 +56,34 @@ test_that("new files resolve parent symlinks before enforcing the project bounda
   expect_false(action$payload$safety$within_project)
   expect_error(ravel_apply_action(ravel_approve_action(action)), "outside")
   expect_false(file.exists(file.path(outside, "new.txt")))
+})
+
+test_that("CLI replies without structured usage remain usable", {
+  result <- ravel_usage_summary(list(raw = c("reply", "diagnostic")), "copilot", "copilot-cli")
+  expect_identical(result$source, "unavailable")
+  expect_null(result$input_tokens)
+})
+
+test_that("Copilot prompts are literal process arguments and tokens stay in the child", {
+  reset_ravel_test_state()
+  previous <- Sys.getenv("GH_TOKEN", unset = NA_character_)
+  on.exit({
+    if (is.na(previous)) Sys.unsetenv("GH_TOKEN") else Sys.setenv(GH_TOKEN = previous)
+  }, add = TRUE)
+  Sys.unsetenv("GH_TOKEN")
+  captured <- new.env(parent = emptyenv())
+  local_mocked_bindings(run = function(command, args, env, ...) {
+    captured$args <- args
+    captured$env <- env
+    captured$options <- list(...)
+    list(stdout = "reply", stderr = "", status = 0L)
+  }, .package = "processx")
+  prompt <- "Explain `x`; $(echo example) & more\nwith quotes: ' and \""
+  result <- ravel:::ravel_copilot_run("copilot", prompt, token = "test-token")
+  expect_identical(captured$args[[2]], prompt)
+  expect_identical(captured$env[["GH_TOKEN"]], "test-token")
+  expect_identical(Sys.getenv("GH_TOKEN", unset = ""), "")
+  expect_false(any(grepl("test-token", captured$args, fixed = TRUE)))
+  expect_true(is.finite(captured$options$timeout))
+  expect_identical(attr(result, "status"), 0L)
 })

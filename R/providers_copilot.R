@@ -26,57 +26,17 @@ ravel_copilot_cli_args <- function(prompt) {
 }
 
 ravel_copilot_run <- function(binary, prompt, token = NULL) {
-  if (.Platform$OS.type != "windows") {
-    old_token <- Sys.getenv("GH_TOKEN", unset = NA_character_)
-    if (!is.null(token) && !nzchar(Sys.getenv("GH_TOKEN", unset = ""))) {
-      Sys.setenv(GH_TOKEN = token)
-      on.exit({
-        if (is.na(old_token)) {
-          Sys.unsetenv("GH_TOKEN")
-        } else {
-          Sys.setenv(GH_TOKEN = old_token)
-        }
-      }, add = TRUE)
-    }
-
-    return(system2(
-      binary,
-      ravel_copilot_cli_args(prompt),
-      stdout = TRUE,
-      stderr = TRUE
-    ))
+  child_env <- Sys.getenv()
+  if (!is.null(token) && !nzchar(Sys.getenv("GH_TOKEN", unset = ""))) {
+    child_env[["GH_TOKEN"]] <- token
   }
-
-  prompt_file <- tempfile(fileext = ".txt")
-  on.exit(unlink(prompt_file, force = TRUE), add = TRUE)
-  writeLines(prompt, prompt_file, useBytes = TRUE)
-
-  token_cmd <- if (!is.null(token) && nzchar(token)) {
-    paste0("$env:GH_TOKEN = ", ravel_powershell_quote(token), "; ")
-  } else {
-    ""
-  }
-
-  ps_command <- paste0(
-    "$ErrorActionPreference = 'Stop'; ",
-    token_cmd,
-    "& ",
-    ravel_powershell_quote(binary),
-    " -p (Get-Content -Raw ",
-    ravel_powershell_quote(prompt_file),
-    ") ",
-    paste(
-      vapply(ravel_copilot_safe_options(), ravel_powershell_quote, character(1)),
-      collapse = " "
-    )
+  result <- processx::run(binary, ravel_copilot_cli_args(prompt), env = child_env,
+    error_on_status = FALSE, timeout = ravel_get_setting("request_timeout", 120),
+    windows_hide_window = TRUE, encoding = "UTF-8", cleanup_tree = TRUE
   )
-
-  system2(
-    "powershell",
-    c("-NoProfile", "-Command", ps_command),
-    stdout = TRUE,
-    stderr = TRUE
-  )
+  output <- c(result$stdout, result$stderr)
+  attr(output, "status") <- result$status
+  output
 }
 
 ravel_copilot_chat <- function(messages, context, model, settings) {
