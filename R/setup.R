@@ -12,6 +12,7 @@ ravel_provider_resource_urls <- function() {
       docs = "https://ai.google.dev/gemini-api/docs",
       api_keys = "https://aistudio.google.com/app/apikey"
     ),
+    ollama = list(docs = "https://docs.ollama.com/", api_keys = NULL),
     anthropic = list(
       docs = "https://docs.anthropic.com/en/api/getting-started",
       api_keys = "https://console.anthropic.com/settings/keys"
@@ -25,7 +26,9 @@ ravel_provider_resource_url <- function(provider, kind = c("docs", "api_keys")) 
   urls[[kind]] %||% NULL
 }
 
-ravel_provider_setup_info <- function(provider = c("openai", "copilot", "gemini", "anthropic")) {
+ravel_provider_setup_info <- function(
+  provider = c("openai", "copilot", "gemini", "anthropic", "ollama")
+) {
   provider <- match.arg(provider)
   auth <- ravel_auth_status(provider)
   plan <- ravel_login(provider)
@@ -37,8 +40,7 @@ ravel_provider_setup_info <- function(provider = c("openai", "copilot", "gemini"
     login = plan,
     docs_url = ravel_provider_resource_url(provider, "docs"),
     api_keys_url = ravel_provider_resource_url(provider, "api_keys"),
-    binary = switch(
-      provider,
+    binary = switch(provider,
       openai = ravel_codex_binary(),
       copilot = ravel_copilot_binary(),
       NULL
@@ -47,7 +49,7 @@ ravel_provider_setup_info <- function(provider = c("openai", "copilot", "gemini"
 }
 
 ravel_ready_providers <- function() {
-  providers <- c("openai", "copilot", "gemini", "anthropic")
+  providers <- names(ravel_provider_registry())
   statuses <- lapply(providers, ravel_auth_status)
   Filter(function(status) isTRUE(status$configured), statuses)
 }
@@ -142,7 +144,10 @@ ravel_doctor <- function() {
       paste("Install or use", ravel_copilot_login_command(), "for official Copilot auth."),
       "Use the setup assistant to sign in with Codex CLI or save an OpenAI API key.",
       "Use the setup assistant to run Copilot login or provide a supported GitHub token.",
-      "Save a Gemini API key or bearer token in the setup assistant.",
+      paste(
+        "Save a Gemini API key, or an externally managed OAuth access token plus",
+        "Google Cloud user project."
+      ),
       "Save an Anthropic API key in the setup assistant.",
       "Finish one provider setup path, then launch ravel_chat_addin()."
     )
@@ -173,7 +178,7 @@ ravel_launch_terminal_command <- function(command, working_dir = getwd()) {
 #'
 #' @return A login plan list, invisibly.
 #' @export
-ravel_launch_login <- function(provider = c("openai", "copilot", "gemini", "anthropic"),
+ravel_launch_login <- function(provider = c("openai", "copilot", "gemini", "anthropic", "ollama"),
                                mode = NULL) {
   provider <- match.arg(provider)
   plan <- ravel_login(provider, mode = mode)
@@ -203,8 +208,10 @@ ravel_launch_login <- function(provider = c("openai", "copilot", "gemini", "anth
 #'
 #' @return The opened URL, invisibly.
 #' @export
-ravel_open_provider_page <- function(provider = c("openai", "copilot", "gemini", "anthropic"),
-                                     page = c("docs", "api_keys")) {
+ravel_open_provider_page <- function(
+  provider = c("openai", "copilot", "gemini", "anthropic", "ollama"),
+  page = c("docs", "api_keys")
+) {
   provider <- match.arg(provider)
   page <- match.arg(page)
   url <- ravel_provider_resource_url(provider, page)
@@ -222,18 +229,28 @@ ravel_open_provider_page <- function(provider = c("openai", "copilot", "gemini",
 #'
 #' @return A named list with `ok`, `content`, `provider`, and `model`.
 #' @export
-ravel_verify_provider <- function(provider = c("openai", "copilot", "gemini", "anthropic"),
-                                  model = NULL) {
+ravel_verify_provider <- function(
+  provider = c("openai", "copilot", "gemini", "anthropic", "ollama"),
+  model = NULL
+) {
   provider <- match.arg(provider)
   provider_obj <- ravel_get_provider(provider)
 
   result <- tryCatch(
-    provider_obj$chat(
-      messages = list(list(role = "user", content = "Reply with exactly: ravel_provider_ok")),
-      context = list(),
-      model = model %||% provider_obj$default_model,
-      settings = ravel_read_settings()
-    ),
+    {
+      settings <- ravel_read_settings()
+      prompt <- "Reply with exactly: ravel_provider_ok"
+      ravel_assert_budget(
+        provider, model %||% provider_obj$default_model,
+        prompt, list(), list(), settings
+      )
+      provider_obj$chat(
+        messages = list(list(role = "user", content = "Reply with exactly: ravel_provider_ok")),
+        context = list(),
+        model = model %||% provider_obj$default_model,
+        settings = settings
+      )
+    },
     error = function(e) e
   )
 

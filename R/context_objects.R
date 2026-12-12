@@ -22,6 +22,17 @@ ravel_summarize_object <- function(x, name = NULL) {
   classes <- class(x)
   label <- name %||% deparse(substitute(x))
 
+  if (inherits(x, "ggplot") && requireNamespace("ggplot2", quietly = TRUE)) {
+    result <- ravel_summarize_plot(x)
+    result$name <- label
+    return(result)
+  }
+  if (inherits(x, "tbl_lazy") && requireNamespace("dbplyr", quietly = TRUE)) {
+    result <- ravel_table_context(x)
+    result$name <- label
+    return(result)
+  }
+
   if (inherits(x, c("lm", "glm"))) {
     summary <- ravel_summarize_model(x, name = label)
     summary$kind <- "model"
@@ -93,9 +104,17 @@ ravel_summarize_object <- function(x, name = NULL) {
 
 ravel_collect_objects <- function(envir = NULL, max_objects = 10L) {
   envir <- envir %||% globalenv()
-  object_names <- utils::head(ls(envir = envir, all.names = FALSE), max_objects)
+  policy <- ravel_context_policy()
+  object_names <- setdiff(ls(envir = envir, all.names = FALSE), policy$excluded_objects)
+  object_names <- utils::head(object_names, max_objects)
   lapply(object_names, function(name) {
+    if (bindingIsActive(name, envir)) {
+      return(list(name = name, kind = "active_binding", preview = NULL))
+    }
     obj <- get(name, envir = envir, inherits = FALSE)
+    if (is.data.frame(obj) && length(policy$excluded_columns)) {
+      obj <- obj[setdiff(names(obj), policy$excluded_columns)]
+    }
     ravel_summarize_object(obj, name = name)
   })
 }

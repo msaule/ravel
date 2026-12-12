@@ -81,7 +81,7 @@ ravel::ravel_setup_addin()
 - **Context-aware by default.** Ravel gathers the active editor, selected code, workspace objects, console state captured through Ravel actions, project files, and recent git diffs before it responds.
 - **Built for statistical work.** It explains `lm()` and `glm()` results, coefficients, interactions, fit diagnostics, and common modeling pitfalls in plain English.
 - **Safe when it acts.** Generated code is previewed, file edits are staged, and actions are logged instead of silently executed.
-- **MCP-ready without forcing new dependencies.** Remote MCP tool declarations are available for providers that support them, while R-native MCP work stays optional through `mcptools`.
+- **Remote MCP with visible approvals.** OpenAI API-key mode can use configured HTTPS remote MCP servers. Ravel shows the server, tool, and arguments before it sends them; R-native MCP support is planned, not currently implemented.
 - **Designed for RStudio.** The setup flow, chat UI, and action workflow live inside RStudio addins rather than treating R as a thin wrapper around a generic chat window.
 - **Multi-provider without pretending.** Ravel supports official APIs and official CLIs only, with clear messaging when a provider or auth path is unavailable.
 
@@ -172,21 +172,91 @@ then propose the smallest safe fix.</code></pre>
 - Data science teams reviewing analytical changes, not just syntax
 - Anyone who wants safer execution than copy-pasting from a browser chatbot
 
+## Analysis tools in 0.2.0
+
+The chat addin includes an **Analysis tool** menu. Choose a tool and object names,
+then prepare and review its code before running it. Clean-session examples and
+profiling create a second staged action so their full code remains reviewable.
+The **Stop request** button terminates the chat worker; requests already received
+by a provider can still incur charges.
+
+```r
+ravel::ravel_data_health(mtcars, keys = character())
+ravel::ravel_diagnose_model(lm(mpg ~ wt + hp, data = mtcars))
+ravel::ravel_reproducibility_check()
+
+# Stage only: inspect the diff, approve, then apply.
+patch <- ravel::ravel_stage_patch("analysis.R", list(
+  list(start = 1, end = 1, text = "# Reviewed analysis")
+))
+patch$payload$text
+# result <- ravel::ravel_apply_action(ravel::ravel_approve_action(patch))
+# undo <- ravel::ravel_stage_undo(result$undo_id)
+```
+
+Schemas are shared without sample values by default. Use the outgoing-context
+review and `ravel_set_context_policy()` to control sample values and exclusions.
+Put project-relative glob patterns in `.ravelignore`. Credential masking is
+best-effort; it is not a substitute for reviewing data before sharing it.
+
+Ollama uses an already-installed local model, with no download or cloud fallback:
+
+```r
+ravel::ravel_set_setting("ollama_model", "your-installed-local-model")
+ravel::ravel_set_setting("default_provider", "ollama")
+# Explicitly contact the loopback server:
+# ravel::ravel_discover_local_model()
+```
+
+See `vignette("ravel-analysis", package = "ravel")` for the full feature map,
+optional dependencies, supported boundaries, and examples.
+
 ## Provider support
 
 Ravel is explicit about what is supported today and what is still constrained by official provider boundaries.
 
 | Provider | Status | Auth paths in Ravel | Notes |
 | --- | --- | --- | --- |
-| OpenAI API | Implemented | API key | Implemented against OpenAI HTTP APIs. |
+| OpenAI API | Implemented | API key | Uses the Responses API by default. HTTPS remote MCP servers can be configured in Setup; every default MCP call is staged for explicit approval. |
 | OpenAI Codex / ChatGPT | Working | Codex CLI sign-in, API key fallback | Ravel can use the official Codex CLI as a login-first OpenAI path, and can fall back to it automatically when the API path is rate-limited in `auto` mode. |
-| GitHub Copilot | Working | Copilot CLI OAuth/device flow, GitHub CLI OAuth token | Ravel uses the official standalone Copilot CLI. It can authenticate via `copilot login` or supported GitHub tokens such as the OAuth token from `gh auth`. |
-| Gemini | Implemented for API key, OAuth-ready abstraction | API key, bearer token/OAuth-style token slot | API-key flow is implemented. OAuth is represented in the auth abstraction so the provider boundary stays clean. |
+| GitHub Copilot | Working | Copilot CLI OAuth/device flow, GitHub CLI OAuth token | Ravel uses the official standalone Copilot CLI. Its noninteractive prompt mode is limited to local read-only `view`, `grep`, and `glob` tools; writes, shell commands, web access, and built-in MCP tools are unavailable. |
+| Gemini | Implemented | API key, externally managed OAuth access token | The stable v1 Interactions API is used. Ravel does not run or refresh a Google OAuth flow; an OAuth access token also requires a Google Cloud user project. |
 | Anthropic | Implemented | API key | Official API-key auth only. No consumer-login mode is claimed. |
+| Ollama | Implemented | Local server | Loopback HTTP only; select an already-installed local model. Cloud identifiers and remote model metadata are rejected. |
 
 OpenAI API-key mode uses the Responses API by default so Ravel can attach
 official remote MCP tool declarations when configured. The older chat
 completions path remains available as a compatibility mode through settings.
+
+### Gemini API-key migration
+
+Google now creates Gemini authorization (auth) keys by default and will reject
+standard Gemini API keys in September 2026. Create or migrate to an auth key in
+Google AI Studio (or use an appropriately restricted key while migrating), then
+store it with `ravel_set_api_key("gemini", ...)` or `GEMINI_API_KEY`. Ravel
+sends API keys in the `x-goog-api-key` header, never in the request URL.
+
+### Remote MCP setup
+
+Use the OpenAI section of `ravel_settings_addin()` to add HTTPS remote MCP
+server declarations, or configure them in R:
+
+```r
+ravel::ravel_set_setting("openai_mcp_tools", list(
+  ravel::ravel_mcp_tool(
+    server_label = "analysis",
+    server_url = "https://example.com/mcp",
+    allowed_tools = c("summarize_model"),
+    server_description = "Read-only analysis summaries"
+  )
+))
+```
+
+Ravel displays each requested MCP tool call and its arguments. Approving or
+rejecting the staged action sends the corresponding response to OpenAI; no
+remote MCP call runs by default without that review. `require_approval =
+"never"` is an explicit opt-out for a server and data flow you have already
+reviewed.
 
 ## Safety defaults
 
@@ -195,6 +265,8 @@ completions path remains available as a compatibility mode through settings.
 - Explicit previews and approvals
 - Approved file writes outside the detected project root are blocked by default
 - Structured history for actions and conversations, stored in session memory by default
+- Remote MCP tool arguments are shown and approval decisions are logged before data is shared
+- Copilot prompt mode has only a read-only local tool allowlist
 - Honest provider and auth messaging
 - Statistical caveats when assumptions or limitations are visible
 
@@ -205,6 +277,9 @@ actions, and logs. It is not an operating-system or container sandbox.
 Non-sensitive settings and history stay in session memory by default, so Ravel
 does not write into a user's home filespace unless storage paths are configured
 explicitly through `options(ravel.user_dirs = list(config = "<path>", data = "<path>"))`.
+Keyring access is enabled only in interactive sessions by default; scheduled or
+non-interactive use should provide provider credentials through environment
+variables rather than opening an operating-system keyring.
 
 ## Learn more
 
@@ -229,13 +304,18 @@ devtools::load_all(".")
 Use `devtools::install(".")` only when you specifically need the installed
 package. Full release and submission details live in [RELEASING.md](RELEASING.md).
 
+Background chat loads the installed package in its child process. Reinstall with
+`devtools::install(".")` when testing changes to chat or provider adapters; source
+loading alone does not update that child process.
+
 ## References
 
 The auth and provider boundaries in this project follow official documentation:
 
 - OpenAI Codex CLI: <https://developers.openai.com/codex/cli>
 - OpenAI API auth: <https://developers.openai.com/api/reference/overview>
-- OpenAI Responses API remote MCP tools: <https://developers.openai.com/api/docs/guides/tools-remote-mcp>
-- GitHub CLI `gh copilot`: <https://cli.github.com/manual/gh_copilot>
-- Gemini API docs: <https://ai.google.dev/gemini-api/docs>
-- Anthropic API docs: <https://docs.anthropic.com/en/api>
+- OpenAI Responses API MCP and connectors: <https://developers.openai.com/api/docs/guides/tools-connectors-mcp>
+- GitHub Copilot CLI: <https://docs.github.com/copilot/how-tos/copilot-cli>
+- Gemini Interactions API: <https://ai.google.dev/api/interactions-api-v1>
+- Gemini API-key guidance: <https://ai.google.dev/gemini-api/docs/api-key>
+- Anthropic API docs: <https://platform.claude.com/docs/en/api>

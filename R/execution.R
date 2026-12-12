@@ -64,42 +64,80 @@ ravel_apply_action <- function(action,
     cli::cli_abort("`action` must inherit from `ravel_action`.")
   }
 
-  if (!approve && !identical(action$status, "approved")) {
+  is_mcp_approval <- identical(action$type, "mcp_approval")
+  approved_or_rejected <- if (is_mcp_approval) {
+    action$status %in% c("approved", "rejected")
+  } else {
+    identical(action$status, "approved")
+  }
+  if (!approve && !approved_or_rejected) {
     cli::cli_abort(c(
       "Action has not been approved.",
-      "i" = "Use {.fun ravel_approve_action} or set `approve = TRUE`."
+      "i" = if (is_mcp_approval) {
+        paste(
+          "Use {.fun ravel_approve_action} or {.fun ravel_reject_action}",
+          "before responding to the MCP server."
+        )
+      } else {
+        "Use {.fun ravel_approve_action} or set `approve = TRUE`."
+      }
     ))
   }
 
+  mcp_approved <- is_mcp_approval && (isTRUE(approve) || identical(action$status, "approved"))
   action$status <- "running"
   ravel_stage_action(action)
 
-  result <- switch(
-    action$type,
+  result <- tryCatch(switch(action$type,
     run_code = ravel_capture_eval(action$payload$code, envir = envir),
-    write_file = {
-      ravel_assert_file_allowed(action, allow_outside_project = allow_outside_project)
-      ravel_write_file_text(action$payload$path, action$payload$text, append = FALSE)
-      list(success = TRUE, path = action$payload$path)
-    },
-    append_file = {
-      ravel_assert_file_allowed(action, allow_outside_project = allow_outside_project)
-      ravel_write_file_text(action$payload$path, action$payload$text, append = TRUE)
-      list(success = TRUE, path = action$payload$path)
-    },
+    write_file = ravel_apply_file_change(action, allow_outside_project),
+    append_file = ravel_apply_file_change(action, allow_outside_project),
+    patch_file = ravel_apply_file_change(action, allow_outside_project),
+    undo_file = ravel_apply_file_change(action, allow_outside_project),
+    export_plot = ravel_apply_file_change(action, allow_outside_project),
+    clean_run = ravel_clean_run(action$payload),
+    profile_code = ravel_profile_run(action$payload),
     draft_quarto = {
       list(success = TRUE, text = action$payload$text)
     },
+    mcp_approval = ravel_openai_mcp_continue(
+      action,
+      approve = mcp_approved
+    ),
     cli::cli_abort("Unsupported action type: {.val {action$type}}.")
-  )
+  ), error = function(e) {
+    action$status <- "failed"
+    ravel_stage_action(action)
+    ravel_log_action(action, list(success = FALSE, error = conditionMessage(e)))
+    stop(e)
+  })
 
   action$status <- if (isTRUE(result$success)) "completed" else "failed"
   ravel_stage_action(action)
+  if (isTRUE(result$success) && identical(action$type, "run_code")) {
+    state <- ravel_runtime_state()
+    state$execution_results[[action$id]] <- list(
+      value = result$value, code = action$payload$code,
+      executed_at = format(Sys.time(), tz = "UTC", usetz = TRUE)
+    )
+    ravel_set_runtime_state(state)
+  }
 
   if (!is.null(result$output)) {
     ravel_console_append(c(result$output, result$messages, result$warnings, result$error))
   }
-  ravel_log_action(action, outcome = result)
+  log_outcome <- result
+  if (is_mcp_approval) {
+    provider_response <- result$provider_response %||% list()
+    log_outcome <- list(
+      success = isTRUE(result$success),
+      mcp = result$mcp %||% list(),
+      response_hash = ravel_hash_text(provider_response$content %||% ""),
+      response_preview = ravel_trim_text(provider_response$content %||% "", 500L),
+      follow_up_approval_count = length(provider_response$actions %||% list())
+    )
+  }
+  ravel_log_action(action, outcome = log_outcome)
   result
 }
 

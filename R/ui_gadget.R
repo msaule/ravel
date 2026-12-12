@@ -8,8 +8,7 @@ ravel_escape_html <- function(text) {
 }
 
 ravel_message_role_class <- function(role) {
-  switch(
-    role %||% "assistant",
+  switch(role %||% "assistant",
     user = "ravel-message-user",
     assistant = "ravel-message-assistant",
     system = "ravel-message-system",
@@ -19,8 +18,7 @@ ravel_message_role_class <- function(role) {
 
 ravel_message_heading <- function(message) {
   role <- message$role %||% "assistant"
-  role_label <- switch(
-    role,
+  role_label <- switch(role,
     user = "You",
     assistant = "Ravel",
     system = "System",
@@ -46,8 +44,22 @@ ravel_render_message_html <- function(message) {
     ),
     ravel_message_role_class(message$role),
     ravel_escape_html(ravel_message_heading(message)),
-    ravel_escape_html(message$content %||% "")
+    if (identical(message$role, "system")) {
+      paste0("<pre>", ravel_escape_html(message$content %||% ""), "</pre>")
+    } else {
+      ravel_markdown_html(message$content %||% "")
+    }
   )
+}
+
+ravel_markdown_html <- function(text) {
+  if (!requireNamespace("commonmark", quietly = TRUE)) {
+    return(ravel_escape_html(text))
+  }
+  html <- commonmark::markdown_html(gsub("<", "&lt;", text, fixed = TRUE), extensions = TRUE)
+  html <- gsub("&amp;lt;", "&lt;", html, fixed = TRUE)
+  html <- gsub("<img[^>]*>", "[image omitted]", html, perl = TRUE)
+  gsub('href="(?!https?://|mailto:|#)[^"]*"', 'href="#"', html, perl = TRUE)
 }
 
 ravel_render_messages_ui <- function(messages, waiting = FALSE) {
@@ -114,6 +126,17 @@ ravel_context_with_preview <- function(context, pending_action = NULL, preview_t
     text = if (nzchar(preview_text)) ravel_trim_text(preview_text, 4000L) else NULL
   )
   context
+}
+
+ravel_action_preview_text <- function(action) {
+  if (is.null(action)) {
+    return("")
+  }
+  if (identical(action$type, "mcp_approval")) {
+    return(ravel_mcp_approval_message(list(action)))
+  }
+
+  action$payload$code %||% action$payload$text %||% ""
 }
 
 ravel_context_basis_html <- function(context) {
@@ -241,172 +264,11 @@ ravel_launch_chat_gadget <- function() {
   settings <- ravel_read_settings()
   providers <- ravel_list_providers()
   default_context <- names(Filter(base::isTRUE, settings$context_defaults))
+  policy <- ravel_context_policy()
 
   ui <- miniUI::miniPage(
     shiny::tags$head(
-      shiny::tags$style(shiny::HTML("
-        .ravel-shell {
-          background: linear-gradient(180deg, #f7f1e6 0%, #f3efe7 100%);
-          min-height: 100%;
-        }
-        .ravel-panel {
-          border-left: 4px solid #2c5f5d;
-          padding-left: 12px;
-        }
-        .ravel-chat-shell,
-        .ravel-compose-shell,
-        .ravel-preview-shell {
-          background: #fffdf8;
-          border: 1px solid #d8d1c3;
-          border-radius: 14px;
-          box-shadow: 0 8px 20px rgba(67, 58, 45, 0.08);
-          padding: 14px 16px;
-          margin-bottom: 14px;
-        }
-        .ravel-chat-topline {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 12px;
-          margin-bottom: 10px;
-        }
-        .ravel-chat-title {
-          font-size: 18px;
-          font-weight: 700;
-          color: #2a2a24;
-        }
-        .ravel-chat-subtitle {
-          font-size: 12px;
-          color: #6c655b;
-          margin-top: 2px;
-        }
-        .ravel-status-chip {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          background: #ece7da;
-          border-radius: 999px;
-          padding: 7px 12px;
-          color: #433a2d;
-          font-size: 12px;
-          font-weight: 600;
-        }
-        .ravel-status-chip-waiting {
-          background: #dceceb;
-          color: #1f4b49;
-        }
-        .ravel-chat-log {
-          height: 440px;
-          overflow-y: auto;
-          padding: 8px 6px 6px 2px;
-          background: linear-gradient(180deg, #fdf9f1 0%, #f8f3ea 100%);
-          border-radius: 12px;
-          border: 1px solid #ebe4d8;
-        }
-        .ravel-message {
-          max-width: 90%;
-          border-radius: 16px;
-          padding: 12px 14px;
-          margin: 0 0 12px 0;
-          box-shadow: 0 4px 14px rgba(67, 58, 45, 0.06);
-        }
-        .ravel-message-user {
-          margin-left: auto;
-          background: #2c5f5d;
-          color: #f8fbfb;
-        }
-        .ravel-message-assistant {
-          margin-right: auto;
-          background: #ffffff;
-          color: #2e2b27;
-          border: 1px solid #ddd5c7;
-        }
-        .ravel-message-system {
-          margin-right: auto;
-          background: #f2efe7;
-          color: #51493d;
-          border: 1px dashed #c7bdad;
-        }
-        .ravel-message-head {
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 0.04em;
-          text-transform: uppercase;
-          margin-bottom: 6px;
-          opacity: 0.78;
-        }
-        .ravel-message-body {
-          white-space: pre-wrap;
-          line-height: 1.45;
-          font-size: 14px;
-        }
-        .ravel-message-waiting .ravel-message-body {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-        }
-        .ravel-spinner {
-          width: 12px;
-          height: 12px;
-          border-radius: 999px;
-          border: 2px solid rgba(44, 95, 93, 0.25);
-          border-top-color: #2c5f5d;
-          animation: ravel-spin 0.8s linear infinite;
-          display: inline-block;
-        }
-        .ravel-empty-state {
-          padding: 24px 18px;
-          color: #4d463d;
-        }
-        .ravel-empty-title {
-          font-size: 18px;
-          font-weight: 700;
-          margin-bottom: 6px;
-        }
-        .ravel-empty-body {
-          font-size: 14px;
-          line-height: 1.5;
-          max-width: 560px;
-        }
-        .ravel-helper-text {
-          font-size: 12px;
-          color: #6f665b;
-          margin: 4px 0 10px 0;
-        }
-        .ravel-context-shell {
-          background: #f8f3ea;
-          border: 1px solid #ddd5c7;
-          border-radius: 12px;
-          padding: 10px 12px;
-          margin-bottom: 12px;
-          color: #4d463d;
-          font-size: 12px;
-          line-height: 1.5;
-        }
-        .ravel-context-path {
-          font-family: Consolas, 'Courier New', monospace;
-          font-size: 11px;
-        }
-        .ravel-preview-label {
-          font-size: 16px;
-          font-weight: 700;
-          color: #2a2a24;
-          margin-bottom: 6px;
-        }
-        .ravel-preview-note {
-          font-size: 12px;
-          color: #6f665b;
-          margin-bottom: 8px;
-        }
-        .ravel-preview-shell textarea,
-        .ravel-compose-shell textarea {
-          font-family: Consolas, 'Courier New', monospace;
-        }
-        @keyframes ravel-spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      ")),
+      shiny::tags$style(shiny::HTML(ravel_chat_css())),
       shiny::tags$script(shiny::HTML("
         Shiny.addCustomMessageHandler('ravel-scroll-chat', function(message) {
           var el = document.getElementById(message.id);
@@ -442,24 +304,66 @@ ravel_launch_chat_gadget <- function() {
                 selected = settings$default_provider
               ),
               shiny::uiOutput("model_ui"),
-              shiny::verbatimTextOutput("auth_status"),
-              shiny::checkboxGroupInput(
-                "context_sources",
-                "Context",
-                choices = c(
-                  selection = "selection",
-                  file = "file",
-                  objects = "objects",
-                  console = "console",
-                  plot = "plot",
-                  session = "session",
-                  project = "project",
-                  git = "git"
-                ),
-                selected = default_context
+              shiny::tags$details(
+                shiny::tags$summary("Connection"),
+                shiny::verbatimTextOutput("auth_status")
               ),
-              shiny::actionButton("clear_history", "Clear Chat"),
-              shiny::actionButton("refresh_context", "Refresh Context")
+              shiny::actionButton("inspect_context", "Review outgoing context"),
+              shiny::tags$details(
+                shiny::tags$summary("Context controls"),
+                shiny::checkboxGroupInput(
+                  "context_sources",
+                  "Context",
+                  choices = c(
+                    selection = "selection",
+                    file = "file",
+                    objects = "objects",
+                    console = "console",
+                    plot = "plot",
+                    session = "session",
+                    project = "project",
+                    git = "git"
+                  ),
+                  selected = default_context
+                ),
+                shiny::actionButton("refresh_context", "Refresh Context"),
+                shiny::checkboxInput("schema_only", "Share schemas without sample values",
+                                     isTRUE(policy$schema_only)),
+                shiny::textInput("excluded_columns", "Exclude columns (comma separated)",
+                                 paste(policy$excluded_columns, collapse = ", ")),
+                shiny::actionButton("save_privacy", "Apply context controls")
+              ),
+              shiny::tags$details(
+                shiny::tags$summary("Analysis tools"),
+                shiny::selectInput("analysis_tool", "Analysis tool", choices = c(
+                  "Data health" = "health", "Compare data" = "compare", "Audit join" = "join",
+                  "Model diagnostics" = "diagnostics", "Predictions" = "effects",
+                  "Plot summary" = "plot", "Lazy table SQL" = "table",
+                  "Reproducibility" = "repro", "Targets metadata" = "targets",
+                  "Check report evidence" = "report", "Clean-session example" = "reprex",
+                  "Profile preview" = "profile"
+                )),
+                shiny::textInput("tool_object", "Object name", ""),
+                shiny::textInput("tool_other", "Second object / prediction data", ""),
+                shiny::textInput("tool_keys", "Join / unique key columns (comma separated)", ""),
+                shiny::actionButton("prepare_tool", "Prepare tool preview")
+              ),
+              shiny::tags$details(
+                shiny::tags$summary("Project decisions"),
+                shiny::textInput("memory_key", "Decision name", ""),
+                shiny::textAreaInput("memory_text", "Project decision", rows = 2),
+                shiny::actionButton("remember_decision", "Remember decision")
+              ),
+              shiny::tags$details(
+                shiny::tags$summary("Undo a file change"),
+                shiny::textInput("undo_id", "File action ID to undo", ""),
+                shiny::actionButton("prepare_undo", "Preview undo")
+              ),
+              shiny::tags$details(
+                shiny::tags$summary("Request usage"),
+                shiny::verbatimTextOutput("usage_summary")
+              ),
+              shiny::actionButton("clear_history", "Clear Chat")
             )
           ),
           shiny::column(
@@ -469,17 +373,16 @@ ravel_launch_chat_gadget <- function() {
               shiny::div(
                 class = "ravel-chat-topline",
                 shiny::div(
-                  shiny::div(class = "ravel-chat-title", "Conversation"),
-                  shiny::div(
-                    class = "ravel-chat-subtitle",
-                    "Messages appear here. Type your next message in the composer below."
-                  )
+                  shiny::div(class = "ravel-chat-title", "Conversation")
                 ),
                 shiny::uiOutput("chat_status")
               ),
               shiny::div(
                 class = "ravel-context-shell",
-                shiny::uiOutput("context_basis")
+                shiny::tags$details(
+                  shiny::tags$summary("Current context"),
+                  shiny::uiOutput("context_basis")
+                )
               ),
               shiny::div(
                 id = "ravel-chat-scroll",
@@ -490,42 +393,32 @@ ravel_launch_chat_gadget <- function() {
             shiny::div(
               class = "ravel-compose-shell",
               shiny::div(class = "ravel-chat-title", "Message"),
-              shiny::div(
-                class = "ravel-helper-text",
-                "Send one message at a time. Ravel will keep the full conversation context."
-              ),
-              shiny::textAreaInput("prompt", NULL, rows = 5, width = "100%")
+              shiny::textAreaInput("prompt", NULL, rows = 3, width = "100%")
             ),
-            shiny::fluidRow(
-              shiny::column(
-                width = 4,
-                shiny::actionButton(
-                  "send",
-                  "Send To Ravel",
-                  class = "btn-primary"
-                )
+            shiny::div(
+              class = "ravel-actions",
+              shiny::actionButton(
+                "send",
+                "Send To Ravel",
+                class = "btn-primary"
               ),
-              shiny::column(
-                width = 4,
-                shiny::actionButton("run_code", "Run Preview")
-              ),
-              shiny::column(
-                width = 4,
-                shiny::actionButton("insert_code", "Insert Preview")
-              )
+              shiny::actionButton("stop_request", "Stop request"),
+              shiny::actionButton("run_code", "Run Preview"),
+              shiny::actionButton("insert_code", "Insert Preview"),
+              shiny::uiOutput("mcp_buttons", inline = TRUE)
             ),
             shiny::div(
               class = "ravel-preview-shell",
               shiny::div(class = "ravel-preview-label", "Action Preview"),
               shiny::div(
                 class = "ravel-preview-note",
-                "Generated code or drafted content appears here before you run or insert anything."
+                "Review before running or applying."
               ),
               shiny::textAreaInput(
                 "code_preview",
                 NULL,
                 value = "",
-                rows = 10,
+                rows = 6,
                 width = "100%"
               )
             )
@@ -539,16 +432,32 @@ ravel_launch_chat_gadget <- function() {
     rv <- shiny::reactiveValues(
       messages = list(),
       pending_action = NULL,
+      pending_actions = list(),
       last_context = NULL,
-      is_waiting = FALSE
+      is_waiting = FALSE,
+      job = NULL,
+      partial = "",
+      usage = NULL
     )
+    set_pending_actions <- function(actions = list()) {
+      rv$pending_actions <- actions
+      rv$pending_action <- if (length(actions)) actions[[1]] else NULL
+      shiny::updateTextAreaInput(
+        session,
+        "code_preview",
+        value = ravel_action_preview_text(rv$pending_action)
+      )
+    }
+    advance_pending_action <- function(new_actions = list()) {
+      remaining <- if (length(rv$pending_actions) > 1L) rv$pending_actions[-1] else list()
+      set_pending_actions(c(new_actions, remaining))
+    }
     context_refresh_nonce <- shiny::reactiveVal(0L)
     live_context <- shiny::reactive({
       input$context_sources
       input$code_preview
       rv$pending_action
       context_refresh_nonce()
-      shiny::invalidateLater(1500, session)
 
       context <- ravel_collect_context_from_ui(input$context_sources)
       ravel_context_with_preview(
@@ -560,11 +469,12 @@ ravel_launch_chat_gadget <- function() {
 
     output$model_ui <- shiny::renderUI({
       provider <- ravel_get_provider(input$provider)
-      shiny::selectInput(
+      shiny::selectizeInput(
         "model",
         "Model",
         choices = provider$models,
-        selected = provider$default_model
+        selected = provider$default_model,
+        options = list(create = TRUE)
       )
     })
 
@@ -579,7 +489,20 @@ ravel_launch_chat_gadget <- function() {
     })
 
     output$conversation_ui <- shiny::renderUI({
-      ravel_render_messages_ui(rv$messages, waiting = rv$is_waiting)
+      messages <- rv$messages
+      if (nzchar(rv$partial)) {
+        messages <- c(messages, list(list(role = "assistant", content = rv$partial)))
+      }
+      ravel_render_messages_ui(messages, waiting = rv$is_waiting && !nzchar(rv$partial))
+    })
+    output$mcp_buttons <- shiny::renderUI({
+      if (!identical(rv$pending_action$type %||% "", "mcp_approval")) {
+        return(NULL)
+      }
+      shiny::tagList(
+        shiny::actionButton("approve_mcp", "Approve MCP", class = "btn-primary"),
+        shiny::actionButton("reject_mcp", "Reject MCP")
+      )
     })
 
     output$chat_status <- shiny::renderUI({
@@ -587,24 +510,24 @@ ravel_launch_chat_gadget <- function() {
         return(shiny::HTML(paste(
           "<div class='ravel-status-chip ravel-status-chip-waiting'>",
           "<span class='ravel-spinner' aria-hidden='true'></span>",
-          "Ravel is thinking...",
+          "Working...",
           "</div>"
         )))
       }
 
       if (!length(rv$messages)) {
         return(shiny::HTML(
-          "<div class='ravel-status-chip'>Ready for your first message.</div>"
+          "<div class='ravel-status-chip'>Ready</div>"
         ))
       }
 
       if (!is.null(rv$pending_action)) {
         return(shiny::HTML(
-          "<div class='ravel-status-chip'>A staged action is ready to review.</div>"
+          "<div class='ravel-status-chip'>Review pending action</div>"
         ))
       }
 
-      shiny::HTML("<div class='ravel-status-chip'>Ready for the next message.</div>")
+      shiny::HTML("<div class='ravel-status-chip'>Ready</div>")
     })
 
     output$context_basis <- shiny::renderUI({
@@ -632,8 +555,11 @@ ravel_launch_chat_gadget <- function() {
     })
 
     shiny::observeEvent(input$clear_history, {
+      if (!is.null(rv$job)) ravel_cancel_chat(rv$job)
+      rv$job <- NULL
+      rv$partial <- ""
       rv$messages <- list()
-      rv$pending_action <- NULL
+      set_pending_actions()
       rv$is_waiting <- FALSE
       state <- ravel_runtime_state()
       state$chat_history <- list()
@@ -669,62 +595,147 @@ ravel_launch_chat_gadget <- function() {
         type = "message"
       )
 
-      turn <- tryCatch(
-        shiny::withProgress(
-          message = sprintf("Waiting for %s", provider_label),
-          detail = "Gathering context and sending your request.",
-          value = 0.2,
-          {
-            context <- live_context()
-            rv$last_context <- context
-            shiny::incProgress(0.35, detail = "Provider request in flight.")
-            result <- ravel_chat_turn(
-              prompt = req_prompt,
-              provider = input$provider,
-              model = input$model,
-              context = context,
-              history = history
-            )
-            shiny::incProgress(0.45, detail = "Preparing the reply.")
-            result
-          }
-        ),
-        error = function(e) e
-      )
-      rv$is_waiting <- FALSE
-      shiny::removeNotification(id = thinking_id)
+      context_refresh_nonce(context_refresh_nonce() + 1L)
+      context <- live_context()
+      rv$last_context <- context
+      rv$partial <- ""
+      job <- tryCatch(ravel_start_chat(
+        req_prompt, input$provider, input$model,
+        context, history
+      ), error = function(e) e)
+      if (inherits(job, "error")) {
+        rv$is_waiting <- FALSE
+        shiny::removeNotification(thinking_id)
+        shiny::showNotification(conditionMessage(job), type = "error", duration = NULL)
+      } else {
+        rv$job <- job
+      }
+    })
 
-      if (inherits(turn, "error")) {
-        rv$messages <- c(
-          rv$messages,
-          list(list(
-            role = "system",
-            content = paste("Request failed:\n", conditionMessage(turn))
-          ))
-        )
-        shiny::showNotification(conditionMessage(turn), type = "error", duration = NULL)
+    shiny::observe({
+      if (is.null(rv$job) || !isTRUE(rv$is_waiting)) {
         return()
       }
-
-      rv$messages <- c(rv$messages, list(turn$message))
-
-      if (length(turn$actions)) {
-        rv$pending_action <- turn$actions[[1]]
-        preview_text <- turn$actions[[1]]$payload$code %||% turn$actions[[1]]$payload$text %||% ""
-        shiny::updateTextAreaInput(session, "code_preview", value = preview_text)
+      shiny::invalidateLater(100, session)
+      progress <- ravel_poll_chat(rv$job)
+      rv$partial <- progress$text
+      if (progress$state == "running") {
+        return()
+      }
+      rv$is_waiting <- FALSE
+      rv$job <- NULL
+      rv$partial <- ""
+      shiny::removeNotification("ravel-thinking")
+      if (progress$state == "completed") {
+        rv$messages <- c(rv$messages, list(progress$result$message))
+        rv$usage <- progress$result$message$usage
+        set_pending_actions(progress$result$actions)
       } else {
-        rv$pending_action <- NULL
+        rv$messages <- c(rv$messages, list(list(
+          role = "system",
+          content = paste("Request", progress$state, progress$error %||% "")
+        )))
+      }
+    })
+
+    shiny::observeEvent(input$stop_request, {
+      if (!is.null(rv$job)) ravel_cancel_chat(rv$job)
+    })
+    session$onSessionEnded(function() {
+      shiny::isolate(if (!is.null(rv$job)) ravel_cancel_chat(rv$job))
+    })
+
+    output$usage_summary <- shiny::renderText({
+      if (is.null(rv$usage)) {
+        return("")
+      }
+      usage <- rv$usage
+      if (identical(usage$source, "unavailable")) return("Provider did not report token usage.")
+      paste(c(
+        paste("Input:", usage$input_tokens %||% "unknown", "tokens"),
+        paste("Output:", usage$output_tokens %||% "unknown", "tokens"),
+        if (!is.null(usage$estimated_cost)) {
+          sprintf("Estimated cost: %.4f %s", usage$estimated_cost, usage$currency %||% "")
+        }
+      ), collapse = "\n")
+    })
+    shiny::observeEvent(input$save_privacy, {
+      policy <- ravel_context_policy()
+      policy$schema_only <- isTRUE(input$schema_only)
+      policy$excluded_columns <- trimws(strsplit(input$excluded_columns, ",", fixed = TRUE)[[1]])
+      ravel_set_setting("context_policy", policy)
+      context_refresh_nonce(context_refresh_nonce() + 1L)
+    })
+    shiny::observeEvent(input$inspect_context, {
+      context <- ravel_prepare_chat_context(input$prompt %||% "", live_context())
+      shiny::showModal(shiny::modalDialog(
+        title = "Outgoing context", shiny::tags$pre(ravel_context_preview(context)),
+        size = "l", easyClose = TRUE
+      ))
+    })
+    shiny::observeEvent(input$prepare_tool, {
+      code <- ravel_tool_preview(
+        input$analysis_tool, input$tool_object,
+        input$tool_other, input$tool_keys, input$code_preview
+      )
+      set_pending_actions(list(ravel_preview_code(code, label = "Run selected analysis tool")))
+    })
+    shiny::observeEvent(input$remember_decision, {
+      result <- tryCatch(ravel_remember(input$memory_key, input$memory_text), error = function(e) e)
+      if (inherits(result, "error")) {
+        shiny::showNotification(conditionMessage(result), type = "error")
+      } else {
+        shiny::showNotification("Decision saved for this project in this session.")
+      }
+    })
+    shiny::observeEvent(input$prepare_undo, {
+      action <- tryCatch(ravel_stage_undo(input$undo_id), error = function(e) e)
+      if (inherits(action, "error")) {
+        shiny::showNotification(conditionMessage(action), type = "error")
+      } else {
+        set_pending_actions(list(action))
       }
     })
 
     shiny::observeEvent(input$run_code, {
       code <- input$code_preview %||% ""
+      if (identical(rv$pending_action$type %||% "", "mcp_approval")) {
+        shiny::showNotification(
+          "Review this remote MCP call with Approve MCP or Reject MCP.",
+          type = "warning"
+        )
+        return()
+      }
       if (!nzchar(trimws(code))) {
         shiny::showNotification("No staged code is available.", type = "warning")
         return()
       }
 
       action <- rv$pending_action
+      if (!is.null(action) && action$type %in%
+        c(
+          "patch_file", "undo_file", "write_file", "append_file", "export_plot",
+          "clean_run", "profile_code"
+        )) {
+        if (!identical(code, ravel_action_preview_text(action))) {
+          shiny::showNotification(
+            "This is a structured action. Prepare a new preview to change it.",
+            type = "warning"
+          )
+          return()
+        }
+        result <- tryCatch(ravel_apply_action(ravel_approve_action(action)), error = function(e) e)
+        if (inherits(result, "error")) {
+          shiny::showNotification(conditionMessage(result), type = "error")
+        } else {
+          rv$messages <- c(rv$messages, list(list(
+            role = "system",
+            content = paste(utils::capture.output(utils::str(result)), collapse = "\n")
+          )))
+          advance_pending_action()
+        }
+        return()
+      }
       if (is.null(action) || !identical(action$type, "run_code")) {
         action <- ravel_preview_code(code, provider = input$provider, model = input$model)
       } else {
@@ -750,11 +761,23 @@ ravel_launch_chat_gadget <- function() {
         rv$messages,
         list(list(role = "system", content = paste("Execution result:\n", output_text)))
       )
+      if (inherits(result$value, "ravel_action")) {
+        advance_pending_action(list(result$value))
+      } else {
+        advance_pending_action()
+      }
       shiny::showNotification("Code executed through Ravel.", type = "message")
     })
 
     shiny::observeEvent(input$insert_code, {
       code <- input$code_preview %||% ""
+      if (identical(rv$pending_action$type %||% "", "mcp_approval")) {
+        shiny::showNotification(
+          "Remote MCP arguments cannot be inserted as code.",
+          type = "warning"
+        )
+        return()
+      }
       if (!nzchar(trimws(code))) {
         shiny::showNotification("No staged text is available.", type = "warning")
         return()
@@ -768,9 +791,42 @@ ravel_launch_chat_gadget <- function() {
       if (inherits(result, "error")) {
         shiny::showNotification(conditionMessage(result), type = "error", duration = NULL)
       } else {
+        advance_pending_action()
         shiny::showNotification("Inserted into the active document.", type = "message")
       }
     })
+
+    respond_to_mcp <- function(approve) {
+      action <- rv$pending_action
+      if (is.null(action) || !identical(action$type, "mcp_approval")) {
+        shiny::showNotification("No remote MCP call is waiting for review.", type = "warning")
+        return()
+      }
+
+      rv$is_waiting <- TRUE
+      turn <- tryCatch(
+        ravel_complete_mcp_approval(action, approve = approve),
+        error = function(e) e
+      )
+      rv$is_waiting <- FALSE
+
+      if (inherits(turn, "error")) {
+        shiny::showNotification(conditionMessage(turn), type = "error", duration = NULL)
+        return()
+      }
+
+      rv$messages <- c(rv$messages, list(turn$message))
+      advance_pending_action(turn$actions)
+      notification <- if (isTRUE(approve)) {
+        "MCP call approved and continued."
+      } else {
+        "MCP call rejected and continued."
+      }
+      shiny::showNotification(notification, type = "message")
+    }
+
+    shiny::observeEvent(input$approve_mcp, respond_to_mcp(TRUE))
+    shiny::observeEvent(input$reject_mcp, respond_to_mcp(FALSE))
 
     shiny::observeEvent(input$done, {
       shiny::stopApp(invisible(NULL))
@@ -898,17 +954,22 @@ ravel_launch_settings_gadget <- function() {
       }
     })
 
-    output$doctor_table <- shiny::renderTable({
-      checks <- doctor()
-      data.frame(
-        Check = checks$check,
-        Ready = ifelse(checks$ok, "yes", "no"),
-        Detail = checks$detail,
-        Fix = checks$fix,
-        check.names = FALSE,
-        stringsAsFactors = FALSE
-      )
-    }, striped = TRUE, bordered = TRUE, spacing = "xs")
+    output$doctor_table <- shiny::renderTable(
+      {
+        checks <- doctor()
+        data.frame(
+          Check = checks$check,
+          Ready = ifelse(checks$ok, "yes", "no"),
+          Detail = checks$detail,
+          Fix = checks$fix,
+          check.names = FALSE,
+          stringsAsFactors = FALSE
+        )
+      },
+      striped = TRUE,
+      bordered = TRUE,
+      spacing = "xs"
+    )
 
     output$openai_mode_ui <- shiny::renderUI({
       if (!identical(provider_name(), "openai")) {
@@ -955,29 +1016,60 @@ ravel_launch_settings_gadget <- function() {
     })
 
     output$credential_inputs <- shiny::renderUI({
-      switch(
-        provider_name(),
+      switch(provider_name(),
         openai = shiny::tagList(
           shiny::passwordInput("openai_key", "OpenAI API key", value = ""),
+          shiny::textAreaInput(
+            "openai_mcp_tools_json",
+            "Remote MCP servers (JSON, optional)",
+            value = ravel_mcp_tools_to_json(ravel_read_settings()$openai_mcp_tools %||% list()),
+            rows = 8,
+            width = "100%"
+          ),
           shiny::helpText(
             "Leave this blank if you prefer the official Codex CLI sign-in path.",
             paste(
               "The saved auth mode controls whether Ravel prefers API requests,",
               "Codex CLI, or auto fallback."
+            ),
+            paste(
+              "Remote MCP servers must use HTTPS. Ravel shows each tool call and its",
+              "arguments for approval before data is sent; use require_approval: never only",
+              "for a server and data flow you have already reviewed."
             )
           )
         ),
         gemini = shiny::tagList(
           shiny::passwordInput("gemini_key", "Gemini API key", value = ""),
-          shiny::passwordInput("gemini_token", "Gemini bearer token", value = ""),
+          shiny::passwordInput(
+            "gemini_token",
+            "Externally managed Gemini OAuth access token",
+            value = ""
+          ),
+          shiny::textInput(
+            "gemini_user_project",
+            "Google Cloud user project (required with OAuth access token)",
+            value = ravel_gemini_user_project()
+          ),
           shiny::helpText(
-            "Use the API key for the simplest setup. Bearer token support is reserved",
-            "for official OAuth-style flows."
+            paste(
+              "Use an auth or appropriately restricted Gemini API key for the simplest setup.",
+              "For OAuth, obtain and refresh the access token with an official Google flow;",
+              "Ravel sends it with the required Google Cloud user-project header."
+            )
           )
         ),
         anthropic = shiny::tagList(
           shiny::passwordInput("anthropic_key", "Anthropic API key", value = ""),
           shiny::helpText("Anthropic support is API-key only. Consumer Claude login is not used.")
+        ),
+        ollama = shiny::tagList(
+          shiny::textInput(
+            "ollama_model", "Installed local model",
+            ravel_get_setting("ollama_model", "")
+          ),
+          shiny::textInput("ollama_url", "Loopback server URL", ravel_get_setting("ollama_url")),
+          shiny::helpText("No model is downloaded. Cloud model routes are blocked.")
         ),
         copilot = shiny::tagList(
           shiny::helpText(
@@ -996,11 +1088,39 @@ ravel_launch_settings_gadget <- function() {
     shiny::observeEvent(input$save_auth, {
       selected_provider <- provider_name()
       ravel_set_setting("default_provider", selected_provider)
+      if (selected_provider == "ollama") {
+        checked <- tryCatch(
+          {
+            ravel_ollama_model(input$ollama_model)
+            old_url <- ravel_get_setting("ollama_url")
+            ravel_set_setting("ollama_url", input$ollama_url)
+            tryCatch(ravel_ollama_url(), error = function(e) {
+              ravel_set_setting("ollama_url", old_url)
+              stop(e)
+            })
+            ravel_set_setting("ollama_model", input$ollama_model)
+          },
+          error = function(e) e
+        )
+        if (inherits(checked, "error")) {
+          shiny::showNotification(conditionMessage(checked), type = "error")
+          return()
+        }
+      }
 
       if (identical(selected_provider, "openai")) {
         modes <- ravel_get_setting("provider_auth_modes", default = list())
         modes$openai <- input$openai_auth_mode %||% "auto"
         ravel_set_setting("provider_auth_modes", modes)
+        mcp_tools <- tryCatch(
+          ravel_mcp_tools_from_json(input$openai_mcp_tools_json %||% ""),
+          error = function(e) e
+        )
+        if (inherits(mcp_tools, "error")) {
+          shiny::showNotification(conditionMessage(mcp_tools), type = "error", duration = NULL)
+          return()
+        }
+        ravel_set_setting("openai_mcp_tools", mcp_tools)
       }
 
       if (nzchar(trimws(input$openai_key %||% ""))) {
@@ -1011,6 +1131,9 @@ ravel_launch_settings_gadget <- function() {
       }
       if (nzchar(trimws(input$gemini_token %||% ""))) {
         ravel_set_bearer_token("gemini", trimws(input$gemini_token), persist = input$persist)
+      }
+      if (identical(selected_provider, "gemini")) {
+        ravel_set_setting("gemini_user_project", trimws(input$gemini_user_project %||% ""))
       }
       if (nzchar(trimws(input$anthropic_key %||% ""))) {
         ravel_set_api_key("anthropic", trimws(input$anthropic_key), persist = input$persist)

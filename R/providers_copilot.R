@@ -2,6 +2,29 @@ ravel_powershell_quote <- function(x) {
   paste0("'", gsub("'", "''", x, fixed = TRUE), "'")
 }
 
+ravel_copilot_safe_options <- function() {
+  c(
+    "--silent",
+    # Copilot requires this switch in non-interactive mode.  Pair it with a
+    # closed allowlist so it only auto-approves the read-only tools below.
+    "--allow-all-tools",
+    "--available-tools", "view,grep,glob",
+    "--disable-builtin-mcps",
+    "--disallow-temp-dir",
+    "--no-custom-instructions",
+    "--no-ask-user",
+    "--no-auto-update",
+    "--no-bash-env",
+    "--secret-env-vars", "COPILOT_GITHUB_TOKEN,GH_TOKEN,GITHUB_TOKEN",
+    "--log-level", "error",
+    "--no-color"
+  )
+}
+
+ravel_copilot_cli_args <- function(prompt) {
+  c("-p", prompt, ravel_copilot_safe_options())
+}
+
 ravel_copilot_run <- function(binary, prompt, token = NULL) {
   if (.Platform$OS.type != "windows") {
     old_token <- Sys.getenv("GH_TOKEN", unset = NA_character_)
@@ -18,7 +41,7 @@ ravel_copilot_run <- function(binary, prompt, token = NULL) {
 
     return(system2(
       binary,
-      c("-p", prompt, "--silent", "--allow-all-tools"),
+      ravel_copilot_cli_args(prompt),
       stdout = TRUE,
       stderr = TRUE
     ))
@@ -41,7 +64,11 @@ ravel_copilot_run <- function(binary, prompt, token = NULL) {
     ravel_powershell_quote(binary),
     " -p (Get-Content -Raw ",
     ravel_powershell_quote(prompt_file),
-    ") --silent --allow-all-tools"
+    ") ",
+    paste(
+      vapply(ravel_copilot_safe_options(), ravel_powershell_quote, character(1)),
+      collapse = " "
+    )
   )
 
   system2(
@@ -78,10 +105,13 @@ ravel_copilot_chat <- function(messages, context, model, settings) {
     ))
   }
 
-  if (!isTRUE(status$configured)) {
+  if (!isTRUE(status$verified)) {
     cli::cli_abort(c(
-      "Copilot CLI is installed but not authenticated for use yet.",
-      "i" = "Run {.code copilot login} for the official OAuth device flow, or provide GH_TOKEN.",
+      "Copilot CLI could not complete a request with its stored login state.",
+      "i" = paste(
+        "Run {.code copilot login} for the official OAuth device flow,",
+        "then verify the provider again."
+      ),
       "x" = ravel_trim_text(output, 800L)
     ))
   }
@@ -103,7 +133,8 @@ ravel_provider_copilot <- function() {
       quarto_drafting = TRUE,
       login_first = TRUE,
       official_cli = TRUE,
-      cli_mcp_management = TRUE
+      cli_mcp_management = FALSE,
+      read_only_cli_tools = TRUE
     ),
     is_available = function() {
       isTRUE(ravel_auth_status("copilot")$configured)

@@ -196,6 +196,7 @@ ravel_gadget_viewer <- function(kind = c("chat", "settings")) {
 }
 
 ravel_perform_request <- function(req, provider) {
+  req <- httr2::req_timeout(req, ravel_get_setting("request_timeout", 120))
   tryCatch(
     httr2::req_perform(req),
     error = function(e) {

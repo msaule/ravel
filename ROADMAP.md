@@ -1,5 +1,15 @@
 # Ravel Roadmap
 
+## 0.2.0 analysis workflow milestone
+
+The 17 requested updates now have a focused first implementation. See
+`vignettes/ravel-analysis.Rmd` for the function map and support boundaries.
+The initial scope uses local data frames, lm/glm diagnostics, explicit model
+prediction populations, reviewed actions, optional analysis packages, and
+session-scoped memory and undo. Provider integration stays within official APIs
+and CLIs. The phase list below records the broader roadmap; it does not imply
+that every future extension is implemented.
+
 ## Phase 1: Foundation
 
 - Package scaffold, metadata, and addin registration
@@ -30,7 +40,7 @@
 - Anthropic API completion support
 - GitHub Copilot CLI integration polish
 - OpenAI Codex CLI bridge for login-first local workflows
-- Provider-specific model selection and capability discovery
+- Curated provider-specific model selection (implemented); live provider model and capability discovery remains planned
 
 ## Phase 5: Posit-native polish
 
@@ -52,7 +62,7 @@
 
 ## Phase 7: MCP and tool ecosystems
 
-- Optional R-native MCP server/client support through `mcptools`
-- Remote MCP tool configuration for providers that support it officially
-- Provider capability discovery for hosted tools, MCP tools, and approval policies
+- Optional R-native MCP server/client support through `mcptools` (planned)
+- Remote MCP configuration and approval continuation for additional official providers beyond OpenAI
+- Live provider capability discovery for hosted tools, MCP tools, and approval policies
 - Ravel tool export surface for context summaries, model summaries, staged edits, and Quarto drafting

@@ -32,7 +32,8 @@ ravel::ravel_list_providers()
 
 The provider layer keeps auth and capability boundaries explicit. OpenAI, Gemini,
 and Anthropic can run over official HTTP APIs. GitHub Copilot is kept behind the
-official `gh copilot` CLI surface when available.
+official standalone `copilot` CLI surface when available. Its Ravel prompt mode
+is restricted to read-only local tools.
 
 # Analysis-aware helpers
 

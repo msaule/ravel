@@ -2,9 +2,9 @@ ravel_default_settings <- function() {
   list(
     default_provider = "openai",
     default_models = list(
-      openai = "gpt-5.5",
-      gemini = "gemini-3.1-pro-preview",
-      anthropic = "claude-sonnet-4-6",
+      openai = "gpt-5.6-sol",
+      gemini = "gemini-3.6-flash",
+      anthropic = "claude-sonnet-5",
       copilot = "copilot-cli"
     ),
     provider_auth_modes = list(
@@ -14,6 +14,12 @@ ravel_default_settings <- function() {
       openai = "responses"
     ),
     openai_mcp_tools = list(),
+    gemini_user_project = NULL,
+    ollama_url = "http://127.0.0.1:11434",
+    ollama_model = "",
+    max_output_tokens = 1500L,
+    max_request_cost = NULL,
+    model_prices = list(),
     context_defaults = list(
       selection = TRUE,
       file = TRUE,
@@ -134,8 +140,12 @@ ravel_lookup_env_secret <- function(env_vars) {
   NULL
 }
 
+ravel_keyring_enabled <- function() {
+  isTRUE(getOption("ravel.keyring_enabled", interactive()))
+}
+
 ravel_keyring_available <- function() {
-  requireNamespace("keyring", quietly = TRUE)
+  ravel_keyring_enabled() && requireNamespace("keyring", quietly = TRUE)
 }
 
 ravel_get_secret <- function(provider, type = c("api_key", "token")) {
@@ -187,6 +197,14 @@ ravel_set_secret <- function(provider, value, type = c("api_key", "token"), pers
   if (persist && !is.null(keyring_name)) {
     if (ravel_keyring_available()) {
       keyring::key_set_with_value(service = "ravel", username = keyring_name, password = value)
+    } else if (!ravel_keyring_enabled()) {
+      cli::cli_warn(c(
+        "Persistent keyring storage is disabled in non-interactive R sessions.",
+        "i" = paste(
+          "The secret was stored for the current session only. Use {.code persist = FALSE},",
+          "an environment variable, or opt in with {.code options(ravel.keyring_enabled = TRUE)}."
+        )
+      ))
     } else {
       cli::cli_warn(c(
         "Secure persistent storage requires the {.pkg keyring} package.",
@@ -369,20 +387,25 @@ ravel_copilot_auth_status <- function() {
     return(list(
       configured = TRUE,
       available = TRUE,
+      verified = TRUE,
       mode = "gh_cli_oauth_token",
       detail = "Copilot CLI is installed and a supported GitHub token is available."
     ))
   }
 
   list(
-    configured = FALSE,
+    # Copilot stores its OAuth token in the operating-system credential store.
+    # The CLI does not expose a status command, so allow the provider to be
+    # selected and verify that stored login on its first, read-only request.
+    configured = TRUE,
     available = TRUE,
+    verified = FALSE,
     mode = "oauth_device_flow",
     detail = paste(
-      "Copilot CLI is installed, but stored login state cannot be verified",
-      "until a request is made. Run",
+      "Copilot CLI is installed. Ravel will use its stored OAuth login state",
+      "and verify it on the first request. Run",
       ravel_copilot_login_command(),
-      "for the official OAuth device flow, or provide GH_TOKEN."
+      "if that request asks you to sign in."
     )
   )
 }
@@ -439,8 +462,7 @@ ravel_openai_auth_status <- function() {
 
 ravel_api_key_auth_status <- function(provider) {
   configured <- !is.null(ravel_get_secret(provider, "api_key"))
-  label <- switch(
-    provider,
+  label <- switch(provider,
     gemini = "Gemini API key",
     anthropic = "Anthropic API key",
     paste(provider, "API key")
@@ -459,22 +481,42 @@ ravel_api_key_auth_status <- function(provider) {
 #'
 #' @return A named list describing auth configuration.
 #' @export
-ravel_auth_status <- function(provider = c("openai", "copilot", "gemini", "anthropic")) {
+ravel_auth_status <- function(provider = c("openai", "copilot", "gemini", "anthropic", "ollama")) {
   provider <- match.arg(provider)
-  status <- switch(
-    provider,
+  status <- switch(provider,
     openai = ravel_openai_auth_status(),
     copilot = ravel_copilot_auth_status(),
     gemini = {
       bearer <- !is.null(ravel_get_secret("gemini", "token"))
       key <- ravel_api_key_auth_status("gemini")
       if (bearer) {
-        list(configured = TRUE, mode = "oauth_token", detail = "Gemini bearer token is configured.")
+        user_project <- ravel_gemini_user_project()
+        list(
+          configured = !is.null(user_project) && nzchar(user_project),
+          available = TRUE,
+          mode = "oauth_access_token_external",
+          detail = if (!is.null(user_project) && nzchar(user_project)) {
+            paste(
+              "Externally managed Gemini OAuth access token and Google Cloud user project",
+              "are configured."
+            )
+          } else {
+            paste(
+              "A Gemini bearer token is stored, but GEMINI_USER_PROJECT (or",
+              "the gemini_user_project setting) is required for OAuth requests."
+            )
+          }
+        )
       } else {
         key
       }
     },
-    anthropic = ravel_api_key_auth_status("anthropic")
+    anthropic = ravel_api_key_auth_status("anthropic"),
+    ollama = list(
+      configured = nzchar(ravel_get_setting("ollama_model", "")),
+      available = TRUE, mode = "local", verified = FALSE,
+      detail = "Local model setting only; use Verify Provider to contact Ollama."
+    )
   )
   c(list(provider = provider), status)
 }
@@ -493,10 +535,12 @@ ravel_set_api_key <- function(provider = c("openai", "gemini", "anthropic"), key
   ravel_set_secret(provider, key, type = "api_key", persist = persist)
 }
 
-#' Store a bearer token for a provider
+#' Store an externally managed OAuth access token for a provider
 #'
 #' @param provider Provider name.
-#' @param token Bearer token value.
+#' @param token OAuth access token value. Ravel does not initiate or refresh
+#'   OAuth tokens; use an official Google flow or Application Default Credentials
+#'   tooling to obtain and refresh the token.
 #' @param persist Whether to try to persist the token using `keyring`.
 #'
 #' @return The stored token, invisibly.
@@ -514,11 +558,11 @@ ravel_set_bearer_token <- function(provider = c("gemini"), token, persist = TRUE
 #'
 #' @return A list describing the supported login action.
 #' @export
-ravel_login <- function(provider = c("openai", "copilot", "gemini", "anthropic"), mode = NULL) {
+ravel_login <- function(provider = c("openai", "copilot", "gemini", "anthropic", "ollama"),
+                        mode = NULL) {
   provider <- match.arg(provider)
 
-  switch(
-    provider,
+  switch(provider,
     openai = {
       chosen <- mode %||% "codex_cli"
       login_command <- ravel_codex_login_command()
@@ -555,8 +599,16 @@ ravel_login <- function(provider = c("openai", "copilot", "gemini", "anthropic")
       supported = TRUE,
       command = NULL,
       detail = paste(
-        "Use ravel_set_api_key('gemini', ...) or supply an official bearer token",
-        "with ravel_set_bearer_token('gemini', ...)."
+        "Use ravel_set_api_key('gemini', ...) with an auth or restricted API key,",
+        "or supply an externally managed OAuth access token with ravel_set_bearer_token",
+        "and set GEMINI_USER_PROJECT. Ravel does not initiate or refresh Google OAuth."
+      )
+    ),
+    ollama = list(
+      provider = "ollama", mode = "local", supported = TRUE, command = NULL,
+      detail = paste(
+        "Set ollama_model to an installed local model.",
+        "Ravel does not download models or fall back to cloud models."
       )
     ),
     anthropic = list(
@@ -575,8 +627,12 @@ ravel_login <- function(provider = c("openai", "copilot", "gemini", "anthropic")
 #'
 #' @return Invisibly `TRUE`.
 #' @export
-ravel_logout <- function(provider = c("openai", "copilot", "gemini", "anthropic")) {
+ravel_logout <- function(provider = c("openai", "copilot", "gemini", "anthropic", "ollama")) {
   provider <- match.arg(provider)
+  if (provider == "ollama") {
+    ravel_set_setting("ollama_model", "")
+    return(invisible(TRUE))
+  }
   ravel_clear_secret(provider, "api_key")
   ravel_clear_secret(provider, "token")
   invisible(TRUE)

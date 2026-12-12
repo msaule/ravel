@@ -5,7 +5,7 @@
 \title{Report provider capabilities}
 \usage{
 ravel_provider_capabilities(
-  provider = c("openai", "copilot", "gemini", "anthropic")
+  provider = c("openai", "copilot", "gemini", "anthropic", "ollama")
 )
 }
 \arguments{

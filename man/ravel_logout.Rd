@@ -4,7 +4,9 @@
 \alias{ravel_logout}
 \title{Logout a provider from Ravel-managed credentials}
 \usage{
-ravel_logout(provider = c("openai", "copilot", "gemini", "anthropic"))
+ravel_logout(
+  provider = c("openai", "copilot", "gemini", "anthropic", "ollama")
+)
 }
 \arguments{
 \item{provider}{Provider name.}

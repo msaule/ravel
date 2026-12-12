@@ -2,14 +2,16 @@
 % Please edit documentation in R/auth.R
 \name{ravel_set_bearer_token}
 \alias{ravel_set_bearer_token}
-\title{Store a bearer token for a provider}
+\title{Store an externally managed OAuth access token for a provider}
 \usage{
 ravel_set_bearer_token(provider = c("gemini"), token, persist = TRUE)
 }
 \arguments{
 \item{provider}{Provider name.}
 
-\item{token}{Bearer token value.}
+\item{token}{OAuth access token value. Ravel does not initiate or refresh
+OAuth tokens; use an official Google flow or Application Default Credentials
+tooling to obtain and refresh the token.}
 
 \item{persist}{Whether to try to persist the token using \code{keyring}.}
 }
@@ -17,5 +19,5 @@ ravel_set_bearer_token(provider = c("gemini"), token, persist = TRUE)
 The stored token, invisibly.
 }
 \description{
-Store a bearer token for a provider
+Store an externally managed OAuth access token for a provider
 }
