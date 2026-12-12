@@ -15,13 +15,13 @@
   <a href="https://cran.r-project.org/package=ravel"><img src="https://img.shields.io/badge/install-CRAN-276DC3" alt="Install from CRAN" /></a>
   <a href="https://github.com/msaule/ravel/blob/main/LICENSE.txt"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License: MIT" /></a>
   <a href="https://github.com/msaule/ravel"><img src="https://img.shields.io/badge/lifecycle-experimental-orange.svg" alt="Lifecycle: experimental" /></a>
-  <a href="https://msaule.github.io/ravel/"><img src="https://img.shields.io/badge/docs-pkgdown-2c5f5d.svg" alt="Docs" /></a>
+  <a href="https://msaule.dev/ravel/"><img src="https://img.shields.io/badge/docs-pkgdown-2c5f5d.svg" alt="Docs" /></a>
 </p>
 
 <p align="center" class="ravel-actions">
   <a href="https://cran.r-project.org/package=ravel">Install from CRAN</a>
-  <a href="https://msaule.github.io/ravel/">Package website</a>
-  <a href="https://msaule.github.io/ravel/reference/">Reference</a>
+  <a href="https://msaule.dev/ravel/">Package website</a>
+  <a href="https://msaule.dev/ravel/reference/">Reference</a>
   <a href="https://github.com/msaule/ravel/issues">Issues</a>
 </p>
 
@@ -284,8 +284,8 @@ variables rather than opening an operating-system keyring.
 ## Learn more
 
 - CRAN package page: <https://cran.r-project.org/package=ravel>
-- Package website: <https://msaule.github.io/ravel/>
-- Showcase article: <https://msaule.github.io/ravel/articles/ravel-showcase.html>
+- Package website: <https://msaule.dev/ravel/>
+- Showcase article: <https://msaule.dev/ravel/articles/ravel-showcase.html>
 - [ARCHITECTURE.md](ARCHITECTURE.md) explains the layers and execution model.
 - [ROADMAP.md](ROADMAP.md) lays out the planned phases beyond the MVP.
 - [CONTRIBUTING.md](CONTRIBUTING.md) explains the developer workflow and release checks.
@@ -316,6 +316,6 @@ The auth and provider boundaries in this project follow official documentation:
 - OpenAI API auth: <https://developers.openai.com/api/reference/overview>
 - OpenAI Responses API MCP and connectors: <https://developers.openai.com/api/docs/guides/tools-connectors-mcp>
 - GitHub Copilot CLI: <https://docs.github.com/copilot/how-tos/copilot-cli>
-- Gemini Interactions API: <https://ai.google.dev/api/interactions-api-v1>
-- Gemini API-key guidance: <https://ai.google.dev/gemini-api/docs/api-key>
+- Gemini Interactions API: <https://aistudio.google.com/api-reference/interactions-api?api-version=v1>
+- Gemini API-key guidance: <https://aistudio.google.com/docs/api-key>
 - Anthropic API docs: <https://platform.claude.com/docs/en/api>

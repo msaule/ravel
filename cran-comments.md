@@ -1,43 +1,46 @@
 ## Test environments
 
-- Windows 11 x64, R 4.6.1: verified for 0.2.0 with
-  `R CMD check --as-cran --no-manual`, including vignette rebuilds.
-- CI is configured for Ubuntu (release/devel), macOS (release), and Windows
-  (release). Those jobs have not been rerun for 0.2.0 in this local session.
+- Windows 11 x64, R 4.6.1: full `R CMD check --as-cran` on the submission tarball.
+- Ubuntu 24.04 x64: R 4.2.3, R 4.5.3, R 4.6.2, and R-devel.
+- macOS 15 Apple silicon: R 4.5.3 and R 4.6.2.
+- Windows Server 2022 x64: R 4.6.2 and R-devel (2026-12-10 r91053).
+- Official macOS builder, macOS 26.6 Apple M1, R 4.6.1: submission tarball.
+
+CI runs `R CMD check --as-cran`, including PDF manuals, vignette rebuilds,
+all suggested integrations, and package lint. The official macOS builder
+reported no errors, warnings, or notes for the exact submission tarball.
 
 ## R CMD check results
 
 0 errors | 0 warnings | 0 notes
 
-## Notes
+The test suite passes 284 assertions on Linux and macOS. Windows passes
+281 assertions and skips the directory-symlink test because R's junction
+cleanup behavior differs across Windows builds; the same boundary test
+runs on Linux and macOS.
 
-- Version 0.2.0 adds bounded analysis helpers, optional model/plot/database
-  integrations, approved clean-session examples and profiling, execution-backed
-  Quarto references, selected file patches with session-scoped undo, context
-  controls, explicit project decisions, local document retrieval, a local Ollama
-  adapter, and background chat with implemented streaming transports.
-- The test suite is offline and uses synthetic data and mocked provider events.
-  Missing optional packages skip their integration tests; missing live services
-  produce informative runtime errors rather than check failures.
-- Separate local fixture checks verified installed-package background streaming,
-  usage reporting and proposed actions, plus the browser chat and tool-preview
-  workflow. Live cloud-provider requests were not made for this update.
-- Source and installed code checks, examples, tests, vignette rebuilds, and
-  package lint pass locally. The feature vignette documents support boundaries.
+## Reverse dependencies
 
-- This release hardens the GitHub Copilot CLI prompt invocation with a closed,
-  read-only tool allowlist.
-- OpenAI remote MCP calls are now staged with full server, tool, and arguments
-  review, and send the official explicit approval or rejection continuation.
-- Gemini uses the stable v1 Interactions API. API-key authentication is the
-  recommended path; OAuth access tokens are externally managed and require a
-  Google Cloud user project.
-- Provider integrations use official APIs or official CLIs only. Network-backed
-  providers are not contacted in examples or tests.
-- Settings and history remain in session memory unless the user explicitly
-  configures storage, and R code uses a session-scoped execution environment by
-  default.
-- Automated checks and other non-interactive sessions no longer open the
-  operating-system keyring by default, preventing D-Bus and keyring-cache files
-  outside the check directory. Interactive RStudio sessions retain optional
-  persistent keyring storage.
+No reverse dependencies were listed in the CRAN package database at release
+verification time.
+
+## Update notes
+
+- Version 0.2.0 adds bounded data, model, plot, database, reproducibility,
+  profiling, and Quarto helpers; reviewed file patches and session undo;
+  context controls, project decisions, local documentation retrieval;
+  a loopback-only Ollama adapter; and cancellable background chat.
+- Approvals bind to reviewed action contents. Changed actions and repeated
+  execution require fresh approval. Incomplete provider streams are errors.
+- Tests and vignettes use synthetic data and mocked provider responses.
+  Examples and automated checks do not contact provider services. Optional
+  analysis packages are used conditionally.
+- Separate installed-package fixture checks verified background streaming,
+  usage reporting, and staged code actions. Live verification succeeded for
+  the official Codex and Copilot CLIs. OpenAI API verification was limited by
+  account quota; Anthropic and Gemini were not live-tested without credentials.
+- Provider integrations use official APIs or CLIs. CLI prompts are passed as
+  literal arguments and credentials remain in child-process environments.
+- Settings and history stay in session memory unless storage is explicitly
+  configured. Automated and non-interactive sessions do not open the OS keyring.
+- The analysis vignette documents supported classes and other feature limits.
