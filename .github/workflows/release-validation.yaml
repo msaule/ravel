@@ -64,7 +64,8 @@ jobs:
           if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'f3c1fbab8bbf24ba48d9145a9909ea4f2080dd95056c6b25485bc9a6f521104d') {
             throw 'MSYS2 Git checksum mismatch'
           }
-          tar -xf $archive -C $gitRoot
+          & "$env:SystemRoot/System32/tar.exe" -xf $archive -C $gitRoot
+          if ($LASTEXITCODE -ne 0) { throw 'Could not extract MSYS2 Git' }
           $gitBin = Join-Path $gitRoot 'usr/bin'
           Get-ChildItem (Join-Path $env:ProgramFiles 'Git/usr/bin') -Filter '*.dll' | Copy-Item -Destination $gitBin
           New-Item -ItemType Directory -Force (Join-Path $gitRoot 'etc') | Out-Null
