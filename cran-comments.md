@@ -1,9 +1,9 @@
 ## Resubmission
 
-This is a resubmission of 0.2.0 after the second Windows incoming check exposed
-an additional Git path issue. Separating stderr fixed the earlier diagnostics
-problem, but Windows Git can also return POSIX drive paths such as /d/temp/...
-which native R cannot resolve as D:/temp/.... Repository discovery now asks Git
+This is a resubmission of 0.2.0 after the Windows incoming check exposed
+incompatible Git paths. The previous resubmission separated stderr but did not
+fix absolute POSIX drive paths such as /d/temp/..., which native R cannot resolve
+as D:/temp/.... Repository discovery now asks Git
 for the relative path to the working-tree root and resolves it against R's
 native input directory. It does not guess drive mappings or skip the test.
 
@@ -25,6 +25,8 @@ GIT_TRACE=1 test still runs. CI exercises both native and MSYS2 Git on Windows.
 CI runs `R CMD check --as-cran`, including PDF manuals, vignette rebuilds,
 all suggested integrations, and package lint. The official macOS builder
 reported no errors, warnings, or notes for the exact submission tarball.
+That tarball also passed full local Windows checks with both Git for Windows
+and MSYS2 Git, with no errors, warnings, or notes in either run.
 
 ## R CMD check results
 
