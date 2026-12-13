@@ -1,5 +1,7 @@
 # ravel 0.2.0
 
+- Resolved Git roots relative to R's native working directory, preserving context
+  when Windows Git reports POSIX drive paths such as `/d/temp/...`.
 - Kept Git stderr diagnostics separate from repository paths, status, and diffs,
   fixing context collection on hosts where Git emits tracing or configuration notices.
 
