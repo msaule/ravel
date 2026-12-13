@@ -53,6 +53,32 @@ jobs:
       - name: Install PDF manual fonts
         shell: Rscript {0}
         run: tinytex::tlmgr_install(c("courier", "helvetic", "times", "inconsolata", "makeindex"))
+      - name: Set up POSIX Git on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $gitRoot = Join-Path $env:RUNNER_TEMP 'msys-git'
+          $archive = Join-Path $env:RUNNER_TEMP 'msys-git.tar.zst'
+          New-Item -ItemType Directory -Force $gitRoot | Out-Null
+          Invoke-WebRequest 'https://repo.msys2.org/msys/x86_64/git-2.56.1-1-x86_64.pkg.tar.zst' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'f3c1fbab8bbf24ba48d9145a9909ea4f2080dd95056c6b25485bc9a6f521104d') {
+            throw 'MSYS2 Git checksum mismatch'
+          }
+          & "$env:SystemRoot/System32/tar.exe" -xf $archive -C $gitRoot
+          if ($LASTEXITCODE -ne 0) { throw 'Could not extract MSYS2 Git' }
+          $gitBin = Join-Path $gitRoot 'usr/bin'
+          Get-ChildItem (Join-Path $env:ProgramFiles 'Git/usr/bin') -Filter '*.dll' | Copy-Item -Destination $gitBin
+          New-Item -ItemType Directory -Force (Join-Path $gitRoot 'etc') | Out-Null
+          'none / cygdrive binary,posix=0,noacl,user 0 0' | Set-Content (Join-Path $gitRoot 'etc/fstab')
+      - name: Verify POSIX Git paths on Windows
+        if: runner.os == 'Windows'
+        shell: Rscript {0}
+        run: |
+          git_bin <- file.path(Sys.getenv("RUNNER_TEMP"), "msys-git", "usr", "bin")
+          Sys.setenv(PATH = paste(git_bin, Sys.getenv("PATH"), sep = .Platform$path.sep))
+          cat("Git:", Sys.which("git"), "\n")
+          testthat::test_local(filter = "git-paths|release-hardening",
+                               reporter = "summary", stop_on_failure = TRUE)
       - name: Lint
         shell: Rscript {0}
         run: |

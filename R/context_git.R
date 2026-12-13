@@ -24,12 +24,16 @@ ravel_git_run <- function(args, root = NULL) {
 }
 
 ravel_git_repo_root <- function(root = NULL) {
-  result <- ravel_git_run(c("rev-parse", "--show-toplevel"), root = root)
-  if (!isTRUE(result$ok) || !length(result$output) || !nzchar(result$output[[1]])) {
+  result <- ravel_git_run(c("rev-parse", "--is-inside-work-tree", "--show-cdup"), root = root)
+  if (!isTRUE(result$ok) || !length(result$output) || result$output[[1]] != "true") {
     return(NULL)
   }
 
-  ravel_normalize_path(result$output[[1]])
+  # MSYS Git can report POSIX drive paths that native Windows R cannot resolve.
+  # Resolve Git's relative path against the native directory we passed to it.
+  directory <- if (is.null(root) || !nzchar(root)) getwd() else root
+  relative <- if (length(result$output) >= 2L) result$output[[2]] else ""
+  ravel_normalize_path(file.path(directory, if (nzchar(relative)) relative else "."))
 }
 
 ravel_git_branch <- function(repo_root) {
