@@ -1,9 +1,21 @@
+## Resubmission
+
+This is a resubmission of 0.2.0 after the Windows incoming check reported a Git
+context test error. Git stderr diagnostics were mixed with stdout and could be
+interpreted as the repository path. Git commands now use literal process
+arguments with separate stdout and stderr. Diagnostics remain available without
+contaminating repository paths, status, or diffs.
+
+The regression enables GIT_TRACE=1 in a real temporary repository whose path
+contains spaces. It verifies the repository root, diagnostics, unstaged change,
+and diff. It is not skipped on CRAN or Windows.
+
 ## Test environments
 
 - Windows 11 x64, R 4.6.1: full `R CMD check --as-cran` on the submission tarball.
 - Ubuntu 24.04 x64: R 4.2.3, R 4.5.3, R 4.6.2, and R-devel.
 - macOS 15 Apple silicon and Intel: R 4.5.3 and R 4.6.2.
-- Windows Server 2022 x64: R 4.6.2 and R-devel (2026-12-10 r91053).
+- Windows Server 2022 x64: R 4.6.2 and R-devel (2026-12-12 r91071).
 - Official macOS builder, macOS 26.6 Apple M1, R 4.6.1: submission tarball.
 
 CI runs `R CMD check --as-cran`, including PDF manuals, vignette rebuilds,
@@ -14,8 +26,8 @@ reported no errors, warnings, or notes for the exact submission tarball.
 
 0 errors | 0 warnings | 0 notes
 
-The test suite passes 284 assertions on Linux and macOS. Windows passes
-281 assertions and skips the directory-symlink test because R's junction
+The test suite passes 290 assertions on Linux and macOS. Windows passes
+287 assertions and skips the directory-symlink test because R's junction
 cleanup behavior differs across Windows builds; the same boundary test
 runs on Linux and macOS.
 

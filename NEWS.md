@@ -1,5 +1,8 @@
 # ravel 0.2.0
 
+- Kept Git stderr diagnostics separate from repository paths, status, and diffs,
+  fixing context collection on hosts where Git emits tracing or configuration notices.
+
 - Added local data health reports, before/after comparisons, equality-join audits,
   and reusable validation code from explicitly selected rules.
 - Added computed lm/glm diagnostics, optional model predictions and contrasts,
