@@ -64,8 +64,13 @@ test_that("CLI replies without structured usage remain usable", {
   expect_null(result$input_tokens)
 })
 
-test_that("Git context handles spaces and preserves unstaged status columns", {
+test_that("Git context handles spaces and stderr diagnostics without losing changes", {
   skip_if_not(nzchar(Sys.which("git")))
+  previous_trace <- Sys.getenv("GIT_TRACE", unset = NA_character_)
+  on.exit({
+    if (is.na(previous_trace)) Sys.unsetenv("GIT_TRACE") else Sys.setenv(GIT_TRACE = previous_trace)
+  }, add = TRUE)
+  Sys.setenv(GIT_TRACE = "1")
   root <- tempfile("ravel git context ")
   dir.create(root)
   on.exit(unlink(root, recursive = TRUE), add = TRUE)
@@ -77,9 +82,21 @@ test_that("Git context handles spaces and preserves unstaged status columns", {
   expect_true(run(c("-c", "user.name=Ravel", "-c", "user.email=test@example.invalid",
                     "commit", "-m", "fixture"))$ok)
   writeLines("after", path)
+  result <- run(c("rev-parse", "--show-toplevel"))
+  expect_match(paste(result$stderr, collapse = "\n"), "trace:")
+  expect_equal(ravel:::ravel_git_repo_root(root), normalizePath(root, winslash = "/"))
   context <- ravel:::ravel_git_context(root)
+  expect_length(context$changed_files, 1L)
   expect_identical(context$changed_files[[1]]$state, "unstaged")
   expect_match(context$unstaged_diff_excerpt, "after", fixed = TRUE)
+})
+
+test_that("Git command failures retain diagnostics without emitting R warnings", {
+  skip_if_not(nzchar(Sys.which("git")))
+  result <- ravel:::ravel_git_run("ravel-not-a-command", root = tempdir())
+  expect_false(result$ok)
+  expect_length(result$output, 0L)
+  expect_gt(length(result$stderr), 0L)
 })
 
 test_that("Copilot prompts are literal process arguments and tokens stay in the child", {
